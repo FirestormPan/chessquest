@@ -34,7 +34,7 @@ export default function GameActions({
     <div className="game-actions" aria-label="Game actions">
       {!gameId && (
         <button
-          className="account-button"
+          className="action-button"
           onClick={phase === GAME_PHASE.SEARCHING ? onCancel : onPlay}
           disabled={!socketReady || cancellingMatchmaking}
         >
@@ -50,7 +50,7 @@ export default function GameActions({
 
       {gameId && (
         <>
-          <button className="account-button" type="button" onClick={onDraw}>
+          <button className="action-button" type="button" onClick={onDraw}>
             {drawOffer ? 'Accept draw' : drawPending ? 'Cancel draw offer' : 'Offer draw'}
           </button>
 
@@ -61,14 +61,14 @@ export default function GameActions({
                   {takebackOffer ? (
                     <>
                       <button
-                        className="account-button"
+                        className="action-button"
                         type="button"
                         onClick={() => onTakeback('accept')}
                       >
                         Accept takeback
                       </button>
                       <button
-                        className="account-button secondary"
+                        className="action-button secondary"
                         type="button"
                         onClick={() => onTakeback('decline')}
                       >
@@ -77,7 +77,7 @@ export default function GameActions({
                     </>
                   ) : (
                     <button
-                      className="account-button"
+                      className="action-button"
                       type="button"
                       onClick={() => onTakeback('offer')}
                       disabled={takebackPending}
@@ -90,7 +90,7 @@ export default function GameActions({
 
               {showClaimVictory && (
                 <button
-                  className="account-button"
+                  className="action-button"
                   type="button"
                   onClick={onClaimVictory}
                   disabled={claimPending || claimWinInSeconds > 0}
@@ -105,7 +105,7 @@ export default function GameActions({
             </div>
           )}
 
-          <button className="account-button danger" type="button" onClick={onResign}>
+          <button className="action-button danger" type="button" onClick={onResign}>
             {confirmResign ? 'Sure?' : 'Resign'}
           </button>
         </>

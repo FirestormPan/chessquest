@@ -140,11 +140,11 @@ function getPremoveMovesForPiece(fen, square, color) {
       const key = destSquare;
       if (seen.has(key)) continue;
 
-      const simulated = new Chess(baseFen);
-      const movingPiece = simulated.get(square);
+      const premovePosition = new Chess(baseFen);
+      const movingPiece = premovePosition.get(square);
       if (!movingPiece || movingPiece.color !== color) continue;
 
-      simulated.remove(destSquare);
+      premovePosition.remove(destSquare);
 
       // Pawn diagonal capture: chess.js needs an enemy piece
       // on the destination to generate the capture.
@@ -160,14 +160,14 @@ function getPremoveMovesForPiece(fen, square, color) {
         fileDiff === 1 &&
         rankDiff === forward
       ) {
-        simulated.put(
+        premovePosition.put(
           { type: 'p', color: enemyColor },
           destSquare,
         );
       }
 
       try {
-        let candidate = simulated
+        let candidate = premovePosition
           .moves({
             square,
             verbose: true,
@@ -184,17 +184,17 @@ function getPremoveMovesForPiece(fen, square, color) {
         // see if the king move becomes legal.
         if (!candidate && movingPiece.type === 'k') {
           const attackers = findSquareAttackers(
-            simulated,
+            premovePosition,
             destSquare,
             enemyColor,
           );
 
           for (const attackerSq of attackers) {
-            const sim2 = new Chess(simulated.fen());
-            sim2.remove(attackerSq);
+            const alternatePremovePosition = new Chess(premovePosition.fen());
+            alternatePremovePosition.remove(attackerSq);
 
             try {
-              const alt = sim2
+              const alt = alternatePremovePosition
                 .moves({
                   square,
                   verbose: true,
@@ -243,16 +243,16 @@ function getPremoveMovesForPiece(fen, square, color) {
 
       // Build a simulated FEN where an enemy pawn just double-pushed
       // onto enemyPawnSquare, making `to` the en passant target.
-      const simulated = new Chess(baseFen);
+      const premovePosition = new Chess(baseFen);
       // The target square must be empty for en passant.
-      if (simulated.get(to)) continue;
+      if (premovePosition.get(to)) continue;
       // Remove whatever's on the enemy-pawn square (shouldn't be our pawn).
-      const occupant = simulated.get(enemyPawnSquare);
+      const occupant = premovePosition.get(enemyPawnSquare);
       if (occupant && occupant.color === color) continue;
-      simulated.remove(enemyPawnSquare);
-      simulated.put({ type: 'p', color: enemyColor }, enemyPawnSquare);
+      premovePosition.remove(enemyPawnSquare);
+      premovePosition.put({ type: 'p', color: enemyColor }, enemyPawnSquare);
 
-      const fields = simulated.fen().split(' ');
+      const fields = premovePosition.fen().split(' ');
       fields[3] = to; // set en passant target
       const withEp = setFenTurn(fields.join(' '), color);
 
@@ -390,18 +390,18 @@ function applyPremove(fen, move, color, allowOwnDestination = false) {
 }
 
 function validatePremoveSequence(fen, moves, color, allowOwnDestination = true) {
-  let simulatedFen = fen;
+  let premoveFen = fen;
 
   for (const move of moves) {
-    const simulated = applyPremove(
-      simulatedFen,
+    const PremoveFen = applyPremove(
+      premoveFen,
       move,
       color,
       allowOwnDestination,
     );
 
-    if (!simulated) return false;
-    simulatedFen = simulated;
+    if (!PremoveFen) return false;
+    premoveFen = PremoveFen;
   }
 
   return true;
@@ -419,21 +419,21 @@ function clearFenEnPassant(fen) {
 }
 
 function getPremovePosition(fen, moves, color) {
-  let simulatedFen = fen;
+  let premoveFen = fen;
 
   for (const move of moves) {
-    const simulated = applyPremove(
-      simulatedFen,
+    const PremoveFen = applyPremove(
+      premoveFen,
       move,
       color,
       true,
     );
 
-    if (!simulated) return null;
-    simulatedFen = simulated;
+    if (!PremoveFen) return null;
+    premoveFen = PremoveFen;
   }
 
-  return simulatedFen;
+  return premoveFen;
 }
 
 export { normalizeFen, parseUciMoves, makeMoveFromUci, getLegalMovesForPiece, applyMoves, getCapturedPieces, getUciHistory, getMoveHistory,

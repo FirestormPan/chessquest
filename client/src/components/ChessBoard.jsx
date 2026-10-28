@@ -1,10 +1,18 @@
 import PieceVisual from './PieceVisual';
 import ChessSquare from './ChessSquare';
 
-function getSquarePosition(square, boardFiles, boardRanks) {
+function getSquareIndices(square, boardFiles, boardRanks) {
   const fileIndex = boardFiles.indexOf(square[0]);
   const rankIndex = boardRanks.indexOf(Number(square[1]));
+  return { fileIndex, rankIndex };
+}
 
+function getSquarePosition(square, boardFiles, boardRanks) {
+  const { fileIndex, rankIndex } = getSquareIndices(
+    square,
+    boardFiles,
+    boardRanks,
+  );
   return {
     left: `${fileIndex * 12.5}%`,
     top: `${rankIndex * 12.5}%`,
@@ -12,8 +20,11 @@ function getSquarePosition(square, boardFiles, boardRanks) {
 }
 
 function squareToArrowPoint(square, boardFiles, boardRanks) {
-  const fileIndex = boardFiles.indexOf(square[0]);
-  const rankIndex = boardRanks.indexOf(Number(square[1]));
+  const { fileIndex, rankIndex } = getSquareIndices(
+    square,
+    boardFiles,
+    boardRanks,
+  );
   return { x: fileIndex + 0.5, y: rankIndex + 0.5 };
 }
 

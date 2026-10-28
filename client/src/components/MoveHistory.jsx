@@ -13,7 +13,7 @@ export default function MoveHistory({
   return (
     <div className="move-history-wrapper">
       {uciHistory.length > 0 && (
-        <div className="chat-header-actions">
+        <div className="toolbar-actions">
           <button
             className="history-step-button"
             type="button"
@@ -37,7 +37,7 @@ export default function MoveHistory({
           </button>
 
           <button
-            className={`account-button secondary history-live-button ${
+            className={`action-button secondary history-live-button ${
               isReviewing ? 'is-reviewing' : ''
             }`}
             type="button"
@@ -50,7 +50,7 @@ export default function MoveHistory({
       )}
 
       {moveHistory.length === 0 ? (
-        <p className="chat-empty">No moves yet.</p>
+        <p className="panel-empty-state">No moves yet.</p>
       ) : (
         <div className="move-history">
           {moveHistory
@@ -64,9 +64,9 @@ export default function MoveHistory({
                   blackPly: null,
                 });
               } else if (rows.length) {
-                const last = rows[rows.length - 1];
-                last.black = move.san;
-                last.blackPly = index + 1;
+                const lastMove = rows[rows.length - 1];
+                lastMove.black = move.san;
+                lastMove.blackPly = index + 1;
               }
               return rows;
             }, [])

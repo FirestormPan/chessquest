@@ -54,7 +54,7 @@ async function maintainEventStream(accessToken, onEvent, signal, onLost) {
     }
   };
 
-  let attempt = 0;
+  let retryAttempt = 0;
   while (!signal.aborted) {
     let error = null;
     try {
@@ -64,15 +64,15 @@ async function maintainEventStream(accessToken, onEvent, signal, onLost) {
       error = caught;
     }
     if (signal.aborted) return;
-    attempt += 1;
-    if (attempt === 1) {
+    retryAttempt += 1;
+    if (retryAttempt === 1) {
       try {
         onLost(error?.message ?? 'Lichess event stream closed');
       } catch (handlerError) {
         console.error('onLost handler threw:', handlerError);
       }
     }
-    const delay = Math.min(1000 * 2 ** (attempt - 1), 30_000);
+    const delay = Math.min(1000 * 2 ** (retryAttempt - 1), 30_000);
     await new Promise((resolve) => setTimeout(resolve, delay));
   }
 }
@@ -86,7 +86,7 @@ async function maintainGameStream(accessToken, gameId, onEvent, signal, onLost) 
     }
   };
 
-  let attempt = 0;
+  let retryAttempt = 0;
   while (!signal.aborted) {
     let error = null;
     try {
@@ -100,15 +100,15 @@ async function maintainGameStream(accessToken, gameId, onEvent, signal, onLost) 
       error = caught;
     }
     if (signal.aborted) return;
-    attempt += 1;
-    if (attempt === 1) {
+    retryAttempt += 1;
+    if (retryAttempt === 1) {
       try {
         onLost(error?.message ?? 'Lichess game stream closed');
       } catch (handlerError) {
         console.error('onLost handler threw:', handlerError);
       }
     }
-    const delay = Math.min(1000 * 2 ** (attempt - 1), 30_000);
+    const delay = Math.min(1000 * 2 ** (retryAttempt - 1), 30_000);
     await new Promise((resolve) => setTimeout(resolve, delay));
   }
 }

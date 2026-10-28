@@ -11,9 +11,9 @@ export default function ChatBody({
   return (
     <>
       <div className="chat-messages" ref={messagesRef} aria-live="polite">
-        {!canChat && <p className="chat-empty">Join a game to chat.</p>}
+        {!canChat && <p className="panel-empty-state">Join a game to chat.</p>}
         {canChat && messages.length === 0 && (
-          <p className="chat-empty">No messages yet.</p>
+          <p className="panel-empty-state">No messages yet.</p>
         )}
         {messages.map((message, index) => (
           <div

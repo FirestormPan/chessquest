@@ -252,7 +252,7 @@ export default function RightRail({
         </fieldset>
 
         <button
-          className="account-button"
+          className="action-button"
           type="button"
           onClick={onPlayBot}
           disabled={phase !== GAME_PHASE.IDLE}
@@ -291,7 +291,7 @@ export default function RightRail({
           <div className="game-actions" aria-label="Bot game actions">
             {botStatus === 'ended' ? (
               <button
-                className="account-button"
+                className="action-button"
                 type="button"
                 onClick={onPlayAgain}
               >
@@ -300,7 +300,7 @@ export default function RightRail({
             ) : botStatus === 'playing' ? (
               <>
                 <button
-                  className="account-button"
+                  className="action-button"
                   type="button"
                   onClick={onBotTakeback}
                   disabled={!canBotTakeback}
@@ -309,7 +309,7 @@ export default function RightRail({
                 </button>
 
                 <button
-                  className="account-button danger"
+                  className="action-button danger"
                   type="button"
                   onClick={onResign}
                 >
@@ -406,9 +406,9 @@ export default function RightRail({
             <span className="chat-kicker">Lichess</span>
             <h2>{view === 'history' ? 'Move history' : 'Game chat'}</h2>
           </div>
-          <div className="chat-header-actions">
+          <div className="toolbar-actions">
             <button
-              className="account-button secondary"
+              className="action-button secondary"
               type="button"
               onClick={onToggleHistory}
               aria-pressed={view === 'history'}

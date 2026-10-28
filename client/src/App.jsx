@@ -52,6 +52,21 @@ function getPromotionLabel(pieceType) {
   return promotionNames[pieceType] ?? pieceType;
 }
 
+function isPawnPromotionMove(piece, to) {
+  return piece.type === 'p' && ['1', '8'].includes(to[1]);
+}
+
+function appendChatMessageIfMissing(messages, newMessage) {
+  const alreadyShown = messages.some(
+    (message) =>
+      message.room === newMessage.room &&
+      message.username === newMessage.username &&
+      message.text === newMessage.text,
+  );
+
+  return alreadyShown ? messages : [...messages, newMessage];
+}
+
 function App() {
   const socketRef = useRef(null);
 
@@ -204,18 +219,18 @@ function App() {
 
 
   // for premove simulation
-  const realGame = useMemo(() => new Chess(fen), [fen]);
+  const currentPositionGame = useMemo(() => new Chess(fen), [fen]);
 
   const displayFen = useMemo(() => {
     if (!premoveQueue.length || !playerColor) return fen;
 
-    const simulated = getPremovePosition(
+    const PremoveFen = getPremovePosition(
       fen,
       premoveQueue,
       playerColor,
     );
 
-    return simulated ?? fen;
+    return PremoveFen ?? fen;
   }, [fen, premoveQueue, playerColor]);
 
   const reviewFen = useMemo(() => {
@@ -473,7 +488,7 @@ function selectSquare(square) {
 
   const color = capabilities.assignedColor
     ? playerColorRef.current
-    : realGame.turn();
+    : currentPositionGame.turn();
 
   if (!color || piece.color !== color) {
     clearSelection();
@@ -481,7 +496,7 @@ function selectSquare(square) {
   }
 
   const isOurTurn =
-    realGame.turn() === color;
+    currentPositionGame.turn() === color;
 
   if (isOurTurn) {
     const moves = getLegalMovesForPiece(
@@ -1133,25 +1148,13 @@ function reconcilePremoves(nextFen, newMoves) {
         }
 
         if (payload.type === 'game.chat.sent') {
-          setChatMessages((current) => {
-            const alreadyShown = current.some(
-              (message) =>
-                message.room === payload.room &&
-                message.username === account.username &&
-                message.text === payload.text,
-            );
-
-            return alreadyShown
-              ? current
-              : [
-                  ...current,
-                  {
-                    room: payload.room,
-                    username: account.username,
-                    text: payload.text,
-                  },
-                ];
-          });
+          setChatMessages((current) =>
+            appendChatMessageIfMissing(current, {
+              room: payload.room,
+              username: account.username,
+              text: payload.text,
+            }),
+          );
 
           return;
         }
@@ -1173,18 +1176,9 @@ function reconcilePremoves(nextFen, newMoves) {
         }
         
         if (event.type === 'chatLine') {
-          setChatMessages((current) => {
-            const alreadyShown = current.some(
-              (message) =>
-                message.room === event.room &&
-                message.username === event.username &&
-                message.text === event.text,
-            );
-
-            return alreadyShown
-              ? current
-              : [...current, event];
-          });
+          setChatMessages((current) =>
+            appendChatMessageIfMissing(current, event),
+          );
 
           return;
         }
@@ -1823,14 +1817,14 @@ function reconcilePremoves(nextFen, newMoves) {
       if (legalMoves.includes(square)) {
         const color = capabilities.assignedColor
           ? playerColorRef.current
-          : realGame.turn();
+          : currentPositionGame.turn();
 
         const isOurTurn =
-          realGame.turn() === color;
+          currentPositionGame.turn() === color;
 
         if (isOurTurn) {
           const selectedPiece =
-            realGame.get(selectedSquare);
+            currentPositionGame.get(selectedSquare);
 
           if (!selectedPiece) {
             clearSelection();
@@ -1843,7 +1837,7 @@ function reconcilePremoves(nextFen, newMoves) {
               {
                 piece: selectedPiece,
                 playerColor,
-                turn: realGame.turn(),
+                turn: currentPositionGame.turn(),
               },
             );
 
@@ -1928,9 +1922,7 @@ function reconcilePremoves(nextFen, newMoves) {
     }
 
     const shouldPromptPromotion =
-      movingPiece.type === 'p' &&
-      ['1', '8'].includes(to[1]) &&
-      !promotion;
+      isPawnPromotionMove(movingPiece, to) && !promotion;
 
     if (shouldPromptPromotion) {
       setPromotionChoice({
@@ -2091,8 +2083,8 @@ function reconcilePremoves(nextFen, newMoves) {
 
     // Use the same simulation used for validation, so recaptures
     // and en passant are handled identically.
-    const simulated = applyPremove(currentFen, move, color, false);
-    if (!simulated) { clearPremoves(); return; }
+    const PremoveFen = applyPremove(currentFen, move, color, false);
+    if (!PremoveFen) { clearPremoves(); return; }
 
     const sent = trySendOnlineMove(
       move.from,
@@ -2111,11 +2103,7 @@ function reconcilePremoves(nextFen, newMoves) {
     const piece = displayGame.get(from);
     if (!piece) return;
 
-    const needsPromotion =
-      piece.type === 'p' &&
-      ['1', '8'].includes(to[1]);
-
-    if (needsPromotion) {
+    if (isPawnPromotionMove(piece, to)) {
       setPromotionChoice({
         from,
         to,
@@ -2155,7 +2143,7 @@ function reconcilePremoves(nextFen, newMoves) {
 
     const color = capabilities.assignedColor
       ? playerColorRef.current
-      : realGame.turn();
+      : currentPositionGame.turn();
 
     if (!piece || !color) {
       return;
@@ -2173,7 +2161,7 @@ function reconcilePremoves(nextFen, newMoves) {
     */
     if (
       !capabilities.premoves &&
-      realGame.turn() !== color
+      currentPositionGame.turn() !== color
     ) {
       return;
     }
@@ -2259,9 +2247,9 @@ function reconcilePremoves(nextFen, newMoves) {
     if (pointerDrag.moved) {
       const color = capabilities.assignedColor
         ? playerColorRef.current
-        : realGame.turn();
+        : currentPositionGame.turn();
 
-      const isOurTurn = realGame.turn() === color;
+      const isOurTurn = currentPositionGame.turn() === color;
 
       const availableMoves = isOurTurn
         ? getLegalMovesForPiece(
@@ -2466,7 +2454,7 @@ function reconcilePremoves(nextFen, newMoves) {
               </span>
 
               <button
-                className="account-button secondary"
+                className="action-button secondary"
                 type="button"
                 onClick={handleLogout}
               >
@@ -2475,7 +2463,7 @@ function reconcilePremoves(nextFen, newMoves) {
             </>
           ) : (
             <button
-              className="account-button"
+              className="action-button"
               type="button"
               onClick={handleLogin}
             >
@@ -2489,7 +2477,7 @@ function reconcilePremoves(nextFen, newMoves) {
           aria-label="Right rail view"
         >
           <button
-            className={`account-button secondary ${
+            className={`action-button secondary ${
               rightRailView === 'select-skin' ? 'active' : ''
             }`}
             type="button"
@@ -2501,7 +2489,7 @@ function reconcilePremoves(nextFen, newMoves) {
           </button>
 
           <button
-            className={`account-button secondary ${
+            className={`action-button secondary ${
               gameMode === GAME_MODE.LICHESS ||
               (rightRailView === 'game' && gameMode !== GAME_MODE.BOT)
                 ? 'active'
@@ -2520,7 +2508,7 @@ function reconcilePremoves(nextFen, newMoves) {
           </button>
 
           <button
-            className={`account-button secondary ${
+            className={`action-button secondary ${
               gameMode === GAME_MODE.BOT || rightRailView === 'bot'
                 ? 'active'
                 : ''
@@ -2536,7 +2524,7 @@ function reconcilePremoves(nextFen, newMoves) {
           </button>
 
           <button
-            className={`account-button secondary ${
+            className={`action-button secondary ${
               rightRailView === 'info' ? 'active' : ''
             }`}
             type="button"
