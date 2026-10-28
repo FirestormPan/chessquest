@@ -1451,6 +1451,99 @@ h1 {
   }
 }
 /* -------------------- */
+/* ---------- Intro Panel Redesign ---------- */
+
+.intro-panel {
+  max-width: 380px;
+  transition: transform 300ms ease, opacity 300ms ease;
+  display: flex;
+  flex-direction: column;
+}
+
+.intro-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.intro-panel-header h2 {
+  margin: 0;
+}
+
+.intro-panel-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  transition: opacity 200ms ease;
+}
+
+.collapse-button {
+  background: transparent;
+  border: 1px solid var(--border-soft);
+  color: var(--brass);
+  cursor: pointer;
+  font-size: 1.2rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 4px;
+}
+
+.collapse-button:hover {
+  border-color: var(--brass-bright);
+  color: var(--brass-bright);
+}
+
+/* Desktop Collapsed State */
+.intro-panel.is-collapsed .intro-panel-content {
+  display: none;
+}
+
+/* ---------- Mobile Responsive (Overlay Style) ---------- */
+@media (max-width: 1200px) {
+  .intro-panel {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 1000;
+    max-width: 100%;
+    background: linear-gradient(180deg, rgba(36, 24, 18, 0.98), rgba(20, 13, 7, 0.98));
+    border-top: 1px solid var(--brass);
+    padding: 1rem 1.5rem;
+    border-radius: 1.5rem 1.5rem 0 0;
+    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.6);
+    
+    /* Slide up/down animation */
+    transform: translateY(0);
+    transition: transform 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .intro-panel.is-collapsed {
+    transform: translateY(calc(100% - 3.5rem)); /* Only show the header */
+  }
+
+  .intro-panel-header {
+    margin-bottom: 1.5rem;
+  }
+
+  .collapse-button {
+    display: block; /* Show button on mobile */
+    font-size: 1.5rem;
+    padding: 0.4rem 0.8rem;
+  }
+
+  .intro-panel-content {
+    gap: 1rem;
+    padding-bottom: 2rem; /* Safe area for phones with home bars */
+  }
+
+  /* Adjust the account panels to be horizontal on mobile */
+  .account-panel {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
 
 /* ---------- Responsive ---------- */
 
