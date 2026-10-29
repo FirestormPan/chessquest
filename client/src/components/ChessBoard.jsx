@@ -141,6 +141,7 @@ export default function ChessBoard({
   setArrowDrag,
   promotionChoice,
   onPromotionSelect,
+  gameEndMessage
 }) {
   const skinColor = playerColor ?? 'w';
   const boardRef = useRef(null);
@@ -234,86 +235,153 @@ export default function ChessBoard({
   }
 
   return (
-    <div className="board-layout">
-      <div className="rank-labels" aria-hidden="true">
-        {boardRanks.map((rank) => (
-          <span key={rank}>{rank}</span>
-        ))}
-      </div>
+    <div className="board-frame">
+      <div className="board-layout">
+        <div className="rank-labels" aria-hidden="true">
+          {boardRanks.map((rank) => (
+            <span key={rank}>{rank}</span>
+          ))}
+        </div>
 
-      <div className="board-column">
-        <div
-          ref={boardRef}
-          className="board"
-          role="grid"
-          aria-label="Interactive chessboard"
-          onClick={onBoardClick}
-          onContextMenu={(event) => event.preventDefault()}
-          onPointerDown={handleArrowPointerDown}
-          onPointerMove={handleArrowPointerMove}
-          onPointerUp={handleArrowPointerUp}
-          onPointerCancel={handleArrowPointerCancel}
-        >
-          {boardRanks.flatMap((rank, rankIndex) =>
-            boardFiles.map((file, fileIndex) => {
-              const square = `${file}${rank}`;
-              const piece = game.get(square);
-              const displayedPiece =
-                moveAnimation?.to === square ? null : piece;
+        <div className="board-column">
+          <div
+            ref={boardRef}
+            className="board"
+            role="grid"
+            aria-label="Interactive chessboard"
+            onClick={onBoardClick}
+            onContextMenu={(event) => event.preventDefault()}
+            onPointerDown={handleArrowPointerDown}
+            onPointerMove={handleArrowPointerMove}
+            onPointerUp={handleArrowPointerUp}
+            onPointerCancel={handleArrowPointerCancel}
+          >
+            {boardRanks.flatMap((rank, rankIndex) =>
+              boardFiles.map((file, fileIndex) => {
+                const square = `${file}${rank}`;
+                const piece = game.get(square);
+                const displayedPiece = moveAnimation?.to === square ? null : piece;
 
-              const isDark = (rankIndex + fileIndex) % 2 === 1;
+                const isDark = (rankIndex + fileIndex) % 2 === 1;
 
-              const isLastMove =
-                lastMove?.from === square || lastMove?.to === square;
+                const isLastMove = lastMove?.from === square || lastMove?.to === square;
 
-              const isChecked = checkedSquare === square;
+                const isChecked = checkedSquare === square;
 
-              return (
-                <ChessSquare
-                  key={square}
-                  square={square}
-                  piece={displayedPiece}
-                  isDark={isDark}
-                  isSelected={selectedSquare === square}
-                  isLegalMove={legalMoves.includes(square)}
-                  draggingSquare={draggingSquare}
-                  onSquareClick={onSquareClick}
-                  onPieceClick={onPieceClick}
-                  onPointerDown={onPointerDown}
-                  onPointerMove={onPointerMove}
-                  onPointerUp={onPointerUp}
-                  onPointerCancel={onPointerCancel}
-                  isLastMove={isLastMove}
-                  isChecked={isChecked}
-                  isPremove={premoveSquares.has(square)}
+                return (
+                  <ChessSquare
+                    key={square}
+                    square={square}
+                    piece={displayedPiece}
+                    isDark={isDark}
+                    isSelected={selectedSquare === square}
+                    isLegalMove={legalMoves.includes(square)}
+                    draggingSquare={draggingSquare}
+                    onSquareClick={onSquareClick}
+                    onPieceClick={onPieceClick}
+                    onPointerDown={onPointerDown}
+                    onPointerMove={onPointerMove}
+                    onPointerUp={onPointerUp}
+                    onPointerCancel={onPointerCancel}
+                    isLastMove={isLastMove}
+                    isChecked={isChecked}
+                    isPremove={premoveSquares.has(square)}
+                    skinFolder={
+                      piece?.color === skinColor ? skinFolder : opponentSkinFolder
+                    }
+                  />
+                );
+              }),
+            )}
+
+            {moveAnimation && (
+              <div
+                className="move-animation"
+                style={getSquarePosition(
+                  moveAnimation.phase === 'destination' ? moveAnimation.to : moveAnimation.from,
+                  boardFiles,
+                  boardRanks,
+                )}
+                onTransitionEnd={onMoveAnimationEnd}
+                aria-hidden="true"
+              >
+                <PieceVisual
+                  color={moveAnimation.piece.color}
+                  type={moveAnimation.piece.type}
                   skinFolder={
-                    piece?.color === skinColor
-                      ? skinFolder
-                      : opponentSkinFolder
+                    moveAnimation.piece.color === skinColor ? skinFolder : opponentSkinFolder
                   }
                 />
-              );
-            }),
-          )}
+              </div>
+            )}
 
-          {moveAnimation && (
-            <div
-              className="move-animation"
-              style={getSquarePosition(
-                moveAnimation.phase === 'destination'
-                  ? moveAnimation.to
-                  : moveAnimation.from,
-                boardFiles,
-                boardRanks,
-              )}
-              onTransitionEnd={onMoveAnimationEnd}
+            <svg
+              className="arrow-layer"
+              viewBox="0 0 8 8"
+              preserveAspectRatio="none"
               aria-hidden="true"
             >
-              <PieceVisual
-                color={moveAnimation.piece.color}
-                type={moveAnimation.piece.type}
+              <defs>
+                <marker
+                  id="arrowhead"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="4"
+                  markerHeight="4"
+                  orient="auto"
+                  markerUnits="strokeWidth"
+                >
+                  <path
+                    d="M0,0 L10,5 L0,10 z"
+                    fill="rgba(255, 170, 0, 0.9)"
+                  />
+                </marker>
+              </defs>
+
+              {arrows.map((arrow, index) =>
+                renderArrow(arrow, `${arrow.from}-${arrow.to}-${index}`),
+              )}
+
+              {arrowDrag &&
+                arrowDrag.from !== arrowDrag.to &&
+                renderArrow(arrowDrag, 'drag-preview', 0.6)}
+            </svg>
+
+            {promotionChoice && (
+              <PromotionPicker
+                targetSquare={promotionChoice.to}
+                color={promotionChoice.color}
                 skinFolder={
-                  moveAnimation.piece.color === skinColor
+                  promotionChoice.color === skinColor
+                    ? skinFolder
+                    : opponentSkinFolder
+                }
+                boardRef={boardRef}
+                onSelect={onPromotionSelect}
+              />
+            )}
+          </div>
+
+          <div className="file-labels" aria-hidden="true">
+            {boardFiles.map((file) => (
+              <span key={file}>{file}</span>
+            ))}
+          </div>
+
+          {draggedPiece && draggedPiece.piece && (
+            <div
+              className="piece dragged-piece"
+              style={{
+                left: draggedPiece.clientX,
+                top: draggedPiece.clientY,
+              }}
+            >
+              <PieceVisual
+                color={draggedPiece.piece.color}
+                type={draggedPiece.piece.type}
+                skinFolder={
+                  draggedPiece.piece.color === skinColor
                     ? skinFolder
                     : opponentSkinFolder
                 }
@@ -321,79 +389,12 @@ export default function ChessBoard({
             </div>
           )}
 
-          <svg
-            className="arrow-layer"
-            viewBox="0 0 8 8"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <defs>
-              <marker
-                id="arrowhead"
-                viewBox="0 0 10 10"
-                refX="9"
-                refY="5"
-                markerWidth="4"
-                markerHeight="4"
-                orient="auto"
-                markerUnits="strokeWidth"
-              >
-                <path
-                  d="M0,0 L10,5 L0,10 z"
-                  fill="rgba(255, 170, 0, 0.9)"
-                />
-              </marker>
-            </defs>
-
-            {arrows.map((arrow, index) =>
-              renderArrow(arrow, `${arrow.from}-${arrow.to}-${index}`),
-            )}
-
-            {arrowDrag &&
-              arrowDrag.from !== arrowDrag.to &&
-              renderArrow(arrowDrag, 'drag-preview', 0.6)}
-          </svg>
-
-          {promotionChoice && (
-            <PromotionPicker
-              targetSquare={promotionChoice.to}
-              color={promotionChoice.color}
-              skinFolder={
-                promotionChoice.color === skinColor
-                  ? skinFolder
-                  : opponentSkinFolder
-              }
-              boardRef={boardRef}
-              onSelect={onPromotionSelect}
-            />
-          )}
-        </div>
-
-        <div className="file-labels" aria-hidden="true">
-          {boardFiles.map((file) => (
-            <span key={file}>{file}</span>
-          ))}
-        </div>
-
-        {draggedPiece && draggedPiece.piece && (
-          <div
-            className="piece dragged-piece"
-            style={{
-              left: draggedPiece.clientX,
-              top: draggedPiece.clientY,
-            }}
-          >
-            <PieceVisual
-              color={draggedPiece.piece.color}
-              type={draggedPiece.piece.type}
-              skinFolder={
-                draggedPiece.piece.color === skinColor
-                  ? skinFolder
-                  : opponentSkinFolder
-              }
-            />
+           {gameEndMessage && (
+          <div className="game-end-overlay">
+            <span>{gameEndMessage}</span>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

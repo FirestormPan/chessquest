@@ -563,8 +563,6 @@ function selectSquare(square) {
     );
   }
 }
-  
-
 
 function reconcilePremoves(nextFen, newMoves) {
   let queue = premoveQueueRef.current;
@@ -2417,62 +2415,43 @@ setSandboxFen(null);
         setIsCollapsed={setIsCollapsed}
       />
 
-      <section
-        className="board-panel"
-        aria-label="Chessboard sandbox"
-      >
+      <section className="board-panel" aria-label="Chessboard sandbox">
         <div className="board-game-area">
-          <section
-            className="board-panel"
-            aria-label="Chessboard sandbox"
-          >
-            <div className="board-game-area">
-              <div
-                className="board-frame"
-                ref={boardFrameRef}
-              >
-                {gameEndMessage && (
-                  <div className="game-end-overlay">
-                    <span>{gameEndMessage}</span>
-                  </div>
-                )}
-                <ChessBoard
-                  game={displayGame}
-                  boardFiles={boardFiles}
-                  boardRanks={boardRanks}
-                  selectedSquare={selectedSquare}
-                  lastMove={boardLastMove}
-                  legalMoves={legalMoves}
-                  draggingSquare={pointerDrag?.square ?? null}
-                  draggedPiece={pointerDrag}
-                  onSquareClick={handleSquareClick}
-                  onPieceClick={handlePieceClick}
-                  onPointerDown={handlePointerDown}
-                  onPointerMove={handlePointerMove}
-                  onPointerUp={handlePointerUp}
-                  onPointerCancel={handlePointerCancel}
-                  onBoardClick={() => {
-                    if (promotionChoice) {
-                      closePromotionChoice();
-                    }
-                  }}
-                  arrows={arrows}
-                  setArrows={setArrows}
-                  arrowDrag={arrowDrag}
-                  setArrowDrag={setArrowDrag}
-                  moveAnimation={moveAnimation}
-                  onMoveAnimationEnd={finishMoveAnimation}
-                  skinFolder={selectedSkinFolder}
-                  playerColor={playerColor}
-                  opponentSkinFolder={selectedOpponentSkinFolder}
-                  checkedSquare={checkedSquare}
-                  premoveSquares={premoveSquares}
-                  promotionChoice={promotionChoice}
-                  onPromotionSelect={handlePromotionChoice}
-                />
-              </div>
-            </div>
-          </section>
+          <ChessBoard
+            game={displayGame}
+            boardFiles={boardFiles}
+            boardRanks={boardRanks}
+            selectedSquare={selectedSquare}
+            lastMove={boardLastMove}
+            legalMoves={legalMoves}
+            draggedPiece={pointerDrag}
+            draggingSquare={pointerDrag?.square ?? null}
+            onSquareClick={handleSquareClick}
+            onPieceClick={handlePieceClick}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerCancel}
+            onBoardClick={() => {
+              if (promotionChoice) {
+                closePromotionChoice();
+              }
+            }}
+            arrows={arrows}
+            setArrows={setArrows}
+            arrowDrag={arrowDrag}
+            setArrowDrag={setArrowDrag}
+            moveAnimation={moveAnimation}
+            onMoveAnimationEnd={finishMoveAnimation}
+            skinFolder={selectedSkinFolder}
+            playerColor={playerColor}
+            opponentSkinFolder={selectedOpponentSkinFolder}
+            checkedSquare={checkedSquare}
+            premoveSquares={premoveSquares}
+            promotionChoice={promotionChoice}
+            onPromotionSelect={handlePromotionChoice}
+            gameEndMessage={gameEndMessage}
+          />
         </div>
       </section>
 
@@ -2553,7 +2532,6 @@ setSandboxFen(null);
           takebackPending={takebackPending}
           gameRated={gameRated}
           onTakeback={handleTakeback}
-
         />
       </aside>
     </main>
