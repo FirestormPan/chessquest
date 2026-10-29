@@ -6,6 +6,7 @@ import ChatBody from './ChatBody';
 import GameActions from './GameActions';
 import { BOT_STRENGTHS } from '../botEngine';
 import PieceVisual from './PieceVisual';
+import CapturedPieces from './CapturedPieces';
 import { useState } from 'react';
 
 export default function RightRail({
@@ -90,6 +91,10 @@ export default function RightRail({
     strength: botStrength,
     colorMode: botColorMode,
   } = botGame;
+  const humanColor = playerColor ?? 'w';
+  const botColor = humanColor === 'w' ? 'b' : 'w';
+  const humanCaptured = capturedPieces[humanColor];
+  const botCaptured = capturedPieces[botColor];
   const [estimatedWait] = useState(() => Math.floor(20 + Math.random() * 10));
   if(view === 'info') {
     return (
@@ -278,44 +283,62 @@ export default function RightRail({
           </h2>
 
           {botStatus === 'ended' ? (
-            <p>{gameStatus}</p>
-          ) : botStatus === 'playing' ? (
-            <>
-              <p>Estimated strength: ~{botStrength}</p>
-              <p>You play: {playerColor === 'w' ? 'White' : 'Black'}</p>
-            </>
-          ) : (
-            <p>No bot game in progress.</p>
+              <p>{gameStatus}</p>
+            ) : botStatus === 'playing' ? (
+              <>
+                <p>Estimated strength: ~{botStrength}</p>
+                <p>You play: {playerColor === 'w' ? 'White' : 'Black'}</p>
+              </>
+            ) : (
+              <p>No bot game in progress.</p>
           )}
         </div>
-          <div className="game-actions" aria-label="Bot game actions">
-            {botStatus === 'ended' ? (
+        {(humanCaptured.length > 0 || botCaptured.length > 0) && (
+          <div className="bot-captures" aria-label="Captured pieces">
+            <CapturedPieces
+              pieces={humanCaptured}
+              capturingColor={playerColor}
+              skinFolder={getSkinFolderForColor(playerColor)}
+              label="You"
+            />
+            <CapturedPieces
+              pieces={botCaptured}
+              capturingColor={playerColor === 'w' ? 'b' : 'w'}
+              skinFolder={getSkinFolderForColor(
+                playerColor === 'w' ? 'b' : 'w',
+              )}
+              label="Bot"
+            />
+          </div>
+        )}
+        <div className="game-actions" aria-label="Bot game actions">
+          {botStatus === 'ended' ? (
+            <button
+              className="action-button"
+              type="button"
+              onClick={onPlayAgain}
+            >
+              Play Again
+            </button>
+          ) : botStatus === 'playing' ? (
+            <>
               <button
                 className="action-button"
                 type="button"
-                onClick={onPlayAgain}
+                onClick={onBotTakeback}
+                disabled={!canBotTakeback}
               >
-                Play Again
+                Takeback
               </button>
-            ) : botStatus === 'playing' ? (
-              <>
-                <button
-                  className="action-button"
-                  type="button"
-                  onClick={onBotTakeback}
-                  disabled={!canBotTakeback}
-                >
-                  Takeback
-                </button>
 
-                <button
-                  className="action-button danger"
-                  type="button"
-                  onClick={onResign}
-                >
-                  {confirmResign ? 'Sure?' : 'Resign'}
-                </button>
-              </>
+              <button
+                className="action-button danger"
+                type="button"
+                onClick={onResign}
+              >
+                {confirmResign ? 'Sure?' : 'Resign'}
+              </button>
+            </>
           ) : null}
         </div>
 

@@ -1,4 +1,4 @@
-import PieceVisual from './PieceVisual';
+import CapturedPieces from './CapturedPieces';
 
 function formatClock(milliseconds) {
   const seconds = Math.max(0, milliseconds) / 1000;
@@ -15,7 +15,7 @@ export default function ClockPanel({
   blackTime,
   turn,
   capturedPieces,
-  getSkinFolderForColor,
+  getSkinFolderForColor, //commented out section bellow (dont delete)
   playerColor,
 }) {
   return (
@@ -31,22 +31,11 @@ export default function ClockPanel({
 
         <strong>{formatClock(whiteTime)}</strong>
 
-        <div className="capture-group">
-          <div className="capture-pieces">
-            {capturedPieces.b.map((piece, index) => (
-              <span
-                className="captured-piece"
-                key={`${piece}-${index}`}
-              >
-                <PieceVisual
-                  color="b"
-                  type={piece}
-                  // skinFolder={getSkinFolderForColor('b')}
-                />
-              </span>
-            ))}
-          </div>
-        </div>
+        <CapturedPieces
+          pieces={capturedPieces.b}
+          capturingColor="b"
+          skinFolder={getSkinFolderForColor('b')}
+        />
       </div>
 
       <div
@@ -60,22 +49,11 @@ export default function ClockPanel({
 
         <strong>{formatClock(blackTime)}</strong>
 
-        <div className="capture-group">
-          <div className="capture-pieces">
-            {capturedPieces.w.map((piece, index) => (
-              <span
-                className="captured-piece"
-                key={`${piece}-${index}`}
-              >
-                <PieceVisual
-                  color="w"
-                  type={piece}
-                  // skinFolder={getSkinFolderForColor('w')}
-                />
-              </span>
-            ))}
-          </div>
-        </div>
+        <CapturedPieces
+          pieces={capturedPieces.w}
+          capturingColor="w"
+          skinFolder={getSkinFolderForColor('w')}
+        />
       </div>
     </div>
   );

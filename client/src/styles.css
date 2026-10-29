@@ -1545,6 +1545,29 @@ h1 {
   }
 }
 
+/* -------------captured pieces--------------------- */
+.bot-captures {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+}
+
+.bot-captures .capture-group {
+  flex: 1;
+}
+
+.bot-captures .capture-label {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.bot-captures .capture-group {
+  border-left: 0;
+  padding-left: 0;
+}
+
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 1200px) {
