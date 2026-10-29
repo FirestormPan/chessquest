@@ -20,6 +20,8 @@ export const GAME_PHASE = {
   IDLE: 'idle',
   SEARCHING: 'searching',
   PLAYING: 'playing',
+  ENDED: 'ended',
+  SANDBOX: 'sandbox',
 };
 
 export function getCapabilities(mode) {
