@@ -1365,7 +1365,6 @@ function reconcilePremoves(nextFen, newMoves) {
             ]);
 
             setGameStatus(result);
-
             setGameEndMessage(result);
 
             localStorage.removeItem('chessquest:active-game');
@@ -1378,6 +1377,10 @@ function reconcilePremoves(nextFen, newMoves) {
             setGameId(null);
 
             moveCountRef.current = 0;
+
+            // ADD THESE TWO LINES:
+            setGameMode(GAME_MODE.LOCAL);
+            setPhase(GAME_PHASE.ENDED); 
 
             setArrows([]);
             clearSelection();
