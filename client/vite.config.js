@@ -51,7 +51,7 @@ function botEngineAssets() {
 
 export default defineConfig({
   root: 'client',
-  publicDir: '../images',
+  publicDir: 'public',
   plugins: [react(), botEngineAssets()],
   server: {
     port: 5173,

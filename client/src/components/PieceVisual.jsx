@@ -27,7 +27,8 @@ export default function PieceVisual({ color, type, skinFolder, className = '' })
     );
   }
 
-  const imagePath = `/${skinFolder}/${pieceNames[type]}.png`;
+  // ADDED /images/ to the path
+  const imagePath = `/images/${skinFolder}/${pieceNames[type]}.png`;
   const hasImage = failedImagePath !== imagePath;
 
   return hasImage ? (

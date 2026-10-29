@@ -7,6 +7,8 @@ import ChessBoard from './components/ChessBoard';
 import { getBotMove } from './botEngine';
 import IntroPanel from './components/IntroPanel';
 import RightRail from './components/RightRail';
+import { useChessSounds } from './hooks/useChessSounds';
+import { SKIN_FOLDERS } from './skins';
 
 const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const ranks = [8, 7, 6, 5, 4, 3, 2, 1];
@@ -77,7 +79,6 @@ function App() {
   const suppressPieceClickRef = useRef(false);
   const selectedSquareRef = useRef(null);
 
-  const boardFrameRef = useRef(null);
   const animationTimerRef = useRef(null);
 
   const premoveQueueRef = useRef([]);
@@ -137,7 +138,7 @@ function App() {
 
   const [rightRailView, setRightRailView] = useState('bot');
 
-  const [skinFolders, setSkinFolders] = useState([]);
+    const [skinFolders, setSkinFolders] = useState(SKIN_FOLDERS);
   const [selectedSkinFolder, setSelectedSkinFolder] = useState('swordhaven');
   const [selectedOpponentSkinFolder, setSelectedOpponentSkinFolder] = useState('shadowscythe');
   const [selectingOpponentSkin, setSelectingOpponentSkin] = useState(false);
@@ -293,14 +294,12 @@ function App() {
   const whiteTime =
     clockSnapshot?.wtime == null
       ? 0
-      : clockSnapshot.wtime -
-        (clockSnapshot.turn === 'w' ? elapsed : 0);
+      : clockSnapshot.wtime - (clockSnapshot.turn === 'w' ? elapsed : 0);
 
   const blackTime =
     clockSnapshot?.btime == null
       ? 0
-      : clockSnapshot.btime -
-        (clockSnapshot.turn === 'b' ? elapsed : 0);
+      : clockSnapshot.btime - (clockSnapshot.turn === 'b' ? elapsed : 0);
 
   function getSkinFolderForColor(color) {
     const skinColor = playerColor ?? 'w';
@@ -370,7 +369,7 @@ function handleSelectPly(ply) {
     return sandboxFen ?? fenRef.current;
   }
 
-  function animateMove(from, to, piece) {
+  function animateMove(from, to, piece, isCapture ) {
     if (!piece) return;
 
     window.clearTimeout(animationTimerRef.current);
@@ -380,6 +379,7 @@ function handleSelectPly(ply) {
       to,
       piece,
       phase: 'source',
+      isCapture
     });
 
     window.requestAnimationFrame(() => {
@@ -417,15 +417,13 @@ function handleSelectPly(ply) {
     uciMoves,
     animate = null,
     clearArrows = false,
+    isCapture = false
   }) {
-    /*
-     * Update the ref before scheduling any state, so a second
-     * commitPosition call in the same tick reads this one's list.
-     */
+
     uciHistoryRef.current = uciMoves;
 
     if (animate) {
-      animateMove(animate.from, animate.to, animate.piece);
+      animateMove(animate.from, animate.to, animate.piece, isCapture);
     }
 
     if (clearArrows) {
@@ -772,6 +770,8 @@ function reconcilePremoves(nextFen, newMoves) {
     setChatText('');
   }
 
+  useChessSounds(moveAnimation, checkedSquare, gameEndMessage);
+
   useEffect(() => {
     if (gameMode !== GAME_MODE.BOT) return undefined;
     
@@ -902,29 +902,6 @@ function reconcilePremoves(nextFen, newMoves) {
       .finally(() => setAuthLoading(false));
   }, []);
 
-  useEffect(() => {
-    fetch('/api/skins')
-      .then((response) =>
-        response.ok
-          ? response.json()
-          : { skins: [] },
-      )
-      .then((data) => {
-        const folders = Array.isArray(data.skins)
-          ? data.skins
-          : [];
-
-        setSkinFolders(folders);
-
-        if (
-          folders.length &&
-          !folders.includes(selectedSkinFolder)
-        ) {
-          setSelectedSkinFolder(folders[0]);
-        }
-      })
-      .catch(() => setSkinFolders([]));
-  }, []);
 
   useEffect(() => {
     if (!premovesEnabled) {
@@ -1290,6 +1267,17 @@ function reconcilePremoves(nextFen, newMoves) {
 
           const moveWasMade = newMoves.length > 0;
 
+          let isCapture = false;
+          if (moveWasMade) {
+            const lastMoveStr = newMoves[newMoves.length - 1];
+            const toSquare = lastMoveStr.slice(2, 4);
+            const tempGame = new Chess(gameStartFenRef.current);
+            for (const m of moves) {
+              if (tempGame.get(toSquare)) isCapture = true;
+              tempGame.move(makeMoveFromUci(m)); // You'll need to import makeMoveFromUci
+            }
+          }
+
           moveCountRef.current = moves.length;
 
           const ownDrawOffer = playerColorRef.current === 'w' ? event.wdraw : event.bdraw;
@@ -1320,6 +1308,7 @@ function reconcilePremoves(nextFen, newMoves) {
           commitPosition(nextFen, {
             uciMoves: moves,
             clearArrows: newMoves.length > 0,
+            isCapture
           });
 
           const gameEnded = event.status !== 'started';
@@ -2022,10 +2011,9 @@ setSandboxFen(null);
 
       commitPosition(currentGame.fen(), {
         uciMoves: [...uciHistoryRef.current, uci],
-        animate: shouldAnimate
-          ? { from, to, piece: movingPiece }
-          : null,
+        animate: shouldAnimate ? { from, to, piece: movingPiece } : null,
         clearArrows: true,
+        isCapture: Boolean(playedMove.captured)
       });
 
       closePromotionChoice();

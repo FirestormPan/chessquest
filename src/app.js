@@ -1,8 +1,6 @@
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
-import { readdir } from 'node:fs/promises';
-import path from 'node:path';
 import rateLimit from 'express-rate-limit';
 
 import { attachLichessAuth, getAccessToken, getSessionKey } from './auth.js';
@@ -78,23 +76,6 @@ app.get('/api/health', async (_request, response) => {
       lichess: 'unreachable',
       error: error.message,
     });
-  }
-});
-
-let skinsCache = null;
-app.get('/api/skins', async (_request, response) => {
-  if(skinsCache) {
-    response.json(skinsCache);
-    return;
-  }
-  try {
-    const entries = await readdir(path.resolve('images'), { withFileTypes: true });
-    skinsCache = {
-      skins: entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort(),
-    };
-    response.json(skinsCache);
-  } catch {
-    response.status(500).json({ error: 'Unable to load piece skins' });
   }
 });
 
