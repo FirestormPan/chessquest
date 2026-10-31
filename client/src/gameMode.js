@@ -15,7 +15,6 @@ export function canPlayerMove(mode, { piece, playerColor, turn }) {
   );
 }
 
-
 export const GAME_PHASE = {
   IDLE: 'idle',
   SEARCHING: 'searching',
@@ -23,6 +22,27 @@ export const GAME_PHASE = {
   ENDED: 'ended',
   SANDBOX: 'sandbox',
 };
+
+export function getEffectiveCapabilities(mode, phase) {
+  const base = getCapabilities(mode);
+
+  if (mode === GAME_MODE.LOCAL &&
+      phase !== GAME_PHASE.SEARCHING &&
+      phase !== GAME_PHASE.ENDED &&
+      phase !== GAME_PHASE.SANDBOX) {
+    return { ...base, localMoves: true, remoteMoves: false, premoves: false };
+  }
+  if (phase === GAME_PHASE.ENDED) {
+    return { ...base, localMoves: false, remoteMoves: false, premoves: false };
+  }
+  if (phase === GAME_PHASE.SANDBOX) {
+    return { ...base, localMoves: true, remoteMoves: false, premoves: false };
+  }
+  if (phase === GAME_PHASE.IDLE || phase === GAME_PHASE.SEARCHING) {
+    return { ...base, localMoves: false, remoteMoves: false, premoves: false };
+  }
+  return base;
+}
 
 export function getCapabilities(mode) {
   const isLichess = mode === GAME_MODE.LICHESS;

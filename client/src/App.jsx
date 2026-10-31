@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { Chess } from 'chess.js';
-import {  parseUciMoves,  getLegalMovesForPiece,  applyMoves, applyPremove ,  getCapturedPieces,  getMoveHistory,  getCheckedKingSquare,  getPremoveMovesForPiece,  validatePremoveSequence, getPremovePosition, truncateUciMoves}   from './boardRules';
-import { GAME_MODE, GAME_PHASE, getCapabilities, canPlayerMove } from './gameMode';
+import {  parseUciMoves,  getLegalMovesForPiece,  applyMoves, applyPremove ,  getCapturedPieces,  getMoveHistory,  getCheckedKingSquare,  getPremoveMovesForPiece,  validatePremoveSequence, getPremovePosition, makeMoveFromUci , truncateUciMoves, normalizeFen }   from './boardRules';
+import { GAME_MODE, GAME_PHASE, getEffectiveCapabilities } from './gameMode';
 import { TIME_CONTROL_CATEGORIES,  isRatedAllowed,} from './timeControls';
 import ChessBoard from './components/ChessBoard';
 import { getBotMove } from './botEngine';
@@ -9,6 +9,7 @@ import IntroPanel from './components/IntroPanel';
 import RightRail from './components/RightRail';
 import { useChessSounds } from './hooks/useChessSounds';
 import { SKIN_FOLDERS } from './skins';
+import { classifyIntent, classifySelection } from './moveIntent';
 
 const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const ranks = [8, 7, 6, 5, 4, 3, 2, 1];
@@ -41,9 +42,6 @@ function describeGameResult(event, { playerColor }) {
   }
 }
 
-function isPawnPromotionMove(piece, to) {
-  return piece.type === 'p' && ['1', '8'].includes(to[1]);
-}
 
 function appendChatMessageIfMissing(messages, newMessage) {
   const alreadyShown = messages.some(
@@ -74,7 +72,6 @@ function App() {
 
   const [gameEndMessage, setGameEndMessage] = useState(null);
 
-  const moveCountRef = useRef(0);
   const lastClickRef = useRef({ square: null, time: 0 });
   const suppressPieceClickRef = useRef(false);
   const selectedSquareRef = useRef(null);
@@ -138,7 +135,7 @@ function App() {
 
   const [rightRailView, setRightRailView] = useState('bot');
 
-    const [skinFolders, setSkinFolders] = useState(SKIN_FOLDERS);
+  const [skinFolders, setSkinFolders] = useState(SKIN_FOLDERS);
   const [selectedSkinFolder, setSelectedSkinFolder] = useState('swordhaven');
   const [selectedOpponentSkinFolder, setSelectedOpponentSkinFolder] = useState('shadowscythe');
   const [selectingOpponentSkin, setSelectingOpponentSkin] = useState(false);
@@ -196,6 +193,8 @@ function App() {
   const canStepBackward = effectivePly > 0;
   const canStepForward = effectivePly < totalPlies;
 
+  const capabilities = useMemo(() => getEffectiveCapabilities(gameMode, phase), [gameMode, phase]);
+
   const premoveSquares = useMemo(() => {
     const squares = new Set();
 
@@ -240,28 +239,6 @@ function App() {
   const boardFen = reviewFen ?? sandboxFen ?? displayFen;
 
   const displayGame  = useMemo(() => new Chess(boardFen), [boardFen]);
-
-
-  const capabilities = useMemo(() => {
-    const base = getCapabilities(gameMode);
-    if (gameMode === GAME_MODE.LOCAL &&
-          phase !== GAME_PHASE.SEARCHING &&
-          phase !== GAME_PHASE.ENDED &&
-          phase !== GAME_PHASE.SANDBOX) {
-        return { ...base, localMoves: true, remoteMoves: false, premoves: false };
-      }
-
-      if (phase === GAME_PHASE.ENDED) {
-        return { ...base, localMoves: false, remoteMoves: false, premoves: false };
-      }
-      if (phase === GAME_PHASE.SANDBOX) {
-        return { ...base, localMoves: true, remoteMoves: false, premoves: false };
-      }
-      if (phase === GAME_PHASE.IDLE || phase === GAME_PHASE.SEARCHING) {
-        return { ...base, localMoves: false, remoteMoves: false, premoves: false };
-      }
-      return base;
-  }, [gameMode, phase]);
 
   const checkedSquare = getCheckedKingSquare(boardFen);
 
@@ -468,9 +445,14 @@ function handleSelectPly(ply) {
   }
 
   function startSession(initialFen, uciMoves) {
-    gameStartFenRef.current = initialFen;
+    clearPremoves();
+    const normalized = normalizeFen(initialFen);
+    const base = normalized ?? new Chess().fen();
 
-    const nextFen = applyMoves(initialFen, uciMoves);
+    const nextFen = applyMoves(base, uciMoves);
+
+    gameStartFenRef.current = base;
+
 
     commitPosition(nextFen, {
       uciMoves,
@@ -510,56 +492,33 @@ function handleSelectPly(ply) {
   }
 
 function selectSquare(square) {
-  const piece = displayGame.get(square);
+  const model = {
+    fen: getInteractiveFen(),
+    playerColor: playerColorRef.current,
+    mode: gameMode,
+    phase,
+  };
+  const selection = classifySelection(model, square);
 
-  if (!piece) {
-    clearSelection();
-    return;
-  }
-
-  const interactiveFen = getInteractiveFen();
-  const interactiveGame = new Chess(interactiveFen);
-  const turnColor = interactiveGame.turn();
-
-  const isSandboxLike = phase === GAME_PHASE.SANDBOX || phase === GAME_PHASE.ENDED;
-
-  const color = isSandboxLike
-      ? turnColor
-      : capabilities.assignedColor
-        ? playerColorRef.current
-        : turnColor;
-
-  if (!color || piece.color !== color) {
-    clearSelection();
-    return;
-  }
-
-  const isOurTurn = interactiveGame.turn() === color;
-
-  if (isOurTurn) {
-    const moves = getLegalMovesForPiece(interactiveFen, square);
+  if (selection.kind === 'select-own') {
+    const moves = getLegalMovesForPiece(model.fen, square);
     if (!moves.length) { clearSelection(); return; }
-
     selectedSquareRef.current = square;
     setSelectedSquare(square);
-    setLegalMoves(moves.map(m => m.to));
+    setLegalMoves(moves.map((m) => m.to));
     return;
   }
 
-  if (capabilities.premoves && premovesEnabled) {
+  if (selection.kind === 'select-premove') {
     const moves = getAvailablePremoveMoves(square);
-
-    if (!moves.length) {
-      clearSelection();
-      return;
-    }
-
+    if (!moves.length) { clearSelection(); return; }
     selectedSquareRef.current = square;
     setSelectedSquare(square);
-    setLegalMoves(
-      moves.map((move) => move.to),
-    );
+    setLegalMoves(moves.map((m) => m.to));
+    return;
   }
+
+  clearSelection();
 }
 
 function reconcilePremoves(nextFen, newMoves) {
@@ -817,7 +776,7 @@ function reconcilePremoves(nextFen, newMoves) {
           return;
         }
 
-        makeMove(move.from, move.to, move.promotion || '', true);
+        applyLocalMove(move.from, move.to, move.promotion || '', { shouldAnimate: true });
       } catch {
         if (!controller.signal.aborted) {
           setGameStatus('Unable to start the bot engine.');
@@ -1078,6 +1037,7 @@ function reconcilePremoves(nextFen, newMoves) {
           if (payload.scope === 'matchmaking') {
             matchmakingAttemptRef.current = null;
             setMatchmaking(false);
+            setPhase(GAME_PHASE.IDLE);
           }
           setGameStatus(payload.message);
 
@@ -1166,9 +1126,7 @@ function reconcilePremoves(nextFen, newMoves) {
 
           localStorage.setItem('chessquest:active-game', event.id);
 
-          const moves = parseUciMoves(event.state.moves);
-
-          moveCountRef.current = moves.length;
+          const moves = parseUciMoves(event.state.moves);  
 
           playerColorRef.current = color;
           setPlayerColor(color);
@@ -1201,7 +1159,34 @@ function reconcilePremoves(nextFen, newMoves) {
 
           setChatError('');
 
-          const nextFen = startSession(event.initialFen, moves);
+          matchmakingAttemptRef.current = null;
+          setMatchmaking(false);
+
+          let nextFen;
+          try {
+            nextFen = startSession(event.initialFen, moves);
+          } catch (err) {
+            console.error('startSession failed', {
+              initialFen: event.initialFen,
+              moves,
+              err,
+            });
+            try {
+              const startpos = new Chess().fen();
+              nextFen = applyMoves(startpos, moves);
+              gameStartFenRef.current = startpos;
+              commitPosition(nextFen, { uciMoves: moves, clearArrows: true });
+            } catch (err2) {
+              console.error('startSession fallback also failed', err2);
+              const startpos = new Chess().fen();
+              gameStartFenRef.current = startpos;
+              nextFen = startpos;
+              commitPosition(nextFen, { uciMoves: [], clearArrows: true });
+              setGameStatus(
+                'Could not replay the game moves — showing the starting position',
+              );
+            }
+          }
 
           setClockSnapshot({
             wtime: clockValue(event.state.wtime),
@@ -1253,9 +1238,8 @@ function reconcilePremoves(nextFen, newMoves) {
           );
 
           const newMoves = moves.slice(
-            moveCountRef.current,
+            uciHistoryRef.current.length,
           );
-
           if (newMoves.length > 0) {
             setSandboxFen(null);
           }
@@ -1266,19 +1250,14 @@ function reconcilePremoves(nextFen, newMoves) {
           );
 
           const moveWasMade = newMoves.length > 0;
-
-          let isCapture = false;
-          if (moveWasMade) {
-            const lastMoveStr = newMoves[newMoves.length - 1];
-            const toSquare = lastMoveStr.slice(2, 4);
-            const tempGame = new Chess(gameStartFenRef.current);
-            for (const m of moves) {
-              if (tempGame.get(toSquare)) isCapture = true;
-              tempGame.move(makeMoveFromUci(m)); // You'll need to import makeMoveFromUci
-            }
-          }
-
-          moveCountRef.current = moves.length;
+          const isCapture = moveWasMade ? (() => {
+            const before = getCapturedPieces(
+              gameStartFenRef.current,
+              moves.slice(0, uciHistoryRef.current.length),
+            );
+            const after = getCapturedPieces(gameStartFenRef.current, moves);
+            return after.w.length + after.b.length > before.w.length + before.b.length;
+          })() : false;
 
           const ownDrawOffer = playerColorRef.current === 'w' ? event.wdraw : event.bdraw;
           const opponentDrawOffer = playerColorRef.current === 'w' ? event.bdraw : event.wdraw;
@@ -1376,8 +1355,6 @@ function reconcilePremoves(nextFen, newMoves) {
             gameIdRef.current = null;
             setGameId(null);
 
-            moveCountRef.current = 0;
-
             // ADD THESE TWO LINES:
             setGameMode(GAME_MODE.LOCAL);
             setPhase(GAME_PHASE.ENDED); 
@@ -1466,14 +1443,15 @@ function reconcilePremoves(nextFen, newMoves) {
 
 
   async function handleOnlinePlay() {
-    if (
-      !socketReady ||
-      socketRef.current?.readyState !== WebSocket.OPEN ||
-      matchmakingAttemptRef.current
-    ) {
+    if (socketRef.current?.readyState !== WebSocket.OPEN) {
       setGameStatus('Game server is not connected');
       return;
     }
+    if (matchmaking || matchmakingAttemptRef.current) {
+      setGameStatus('Already searching for an opponent');
+      return;
+    }
+    setCancellingMatchmaking(false);
 
     const { time, increment, rated } = selectedTimeControl;
     if (rated && !isRatedAllowed(time)) {
@@ -1484,15 +1462,17 @@ function reconcilePremoves(nextFen, newMoves) {
     const attemptId = crypto.randomUUID();
     const abortController = new AbortController();
 
-    // 1. Send the matchmaking message FIRST while the socket is perfectly stable
+
+    const placeholder = { id: attemptId, promise: null, abortController };
+    matchmakingAttemptRef.current = placeholder;
+
     socketRef.current.send(JSON.stringify({ type: 'matchmaking.start', attemptId }));
     setMatchmaking(true);
     setPhase(GAME_PHASE.SEARCHING);
-setSandboxFen(null);
+    setSandboxFen(null);
     setGameStatus('Searching for an opponent...');
     setGameEndMessage(null);
 
-    // 2. Start the fetch
     const startPromise = fetch('/api/game/start', {
       method: 'POST',
       credentials: 'include',
@@ -1501,7 +1481,7 @@ setSandboxFen(null);
       signal: abortController.signal,
     }).then(async (response) => ({ response, data: await response.json() }));
 
-    matchmakingAttemptRef.current = { id: attemptId, promise: startPromise, abortController };
+    placeholder.promise = startPromise;
 
     try {
       const { response, data } = await startPromise;
@@ -1511,6 +1491,7 @@ setSandboxFen(null);
       if (matchmakingAttemptRef.current?.id === attemptId) {
         matchmakingAttemptRef.current = null;
         setMatchmaking(false);
+        setPhase(GAME_PHASE.IDLE); 
         if (error.name !== 'AbortError') setGameStatus(error.message);
       }
     }
@@ -1518,14 +1499,17 @@ setSandboxFen(null);
 
     function resetForNewGame() {
     botSearchControllerRef.current?.abort();
+    matchmakingAttemptRef.current = null;
+    setMatchmaking(false);
+    setCancellingMatchmaking(false);
+
     clearPremoves();
     resetPosition();
 
     setClockSnapshot(null);
 
     playerColorRef.current = null;
-    gameIdRef.current = null;
-    moveCountRef.current = 0;
+    gameIdRef.current = null;    
 
     resetBot();
     setConfirmResign(false);
@@ -1618,6 +1602,7 @@ setSandboxFen(null);
         }
 
         setMatchmaking(false);
+        setPhase(GAME_PHASE.IDLE);
         return;
       }
 
@@ -1630,6 +1615,7 @@ setSandboxFen(null);
       }
 
       setMatchmaking(false);
+      setPhase(GAME_PHASE.IDLE);
       setGameStatus('Game search cancelled');
     } catch (error) {
       if (matchmakingAttemptRef.current?.id === attemptId) {
@@ -1661,6 +1647,7 @@ setSandboxFen(null);
       gameIdRef.current = null;
       gameStartFenRef.current = null;
       playerColorRef.current = null;
+      uciHistoryRef.current = [];
 
       setGameId(null);
       setPlayerColor(null);
@@ -1693,7 +1680,6 @@ setSandboxFen(null);
 
     playerColorRef.current = humanColor;
     gameIdRef.current = null;
-    moveCountRef.current = 0;
     drawPendingRef.current = false;
 
     setGameId(null);
@@ -1789,60 +1775,22 @@ setSandboxFen(null);
       }
 
       if (legalMoves.includes(square)) {
-        const interactiveGame = new Chess(getInteractiveFen());
-        const isSandboxLike =
-          phase === GAME_PHASE.SANDBOX || phase === GAME_PHASE.ENDED;
-        const color = isSandboxLike
-          ? interactiveGame.turn()
-          : capabilities.assignedColor
-            ? playerColorRef.current
-            : interactiveGame.turn();
-        const isOurTurn = interactiveGame.turn() === color;
+        const model = {
+          fen: getInteractiveFen(),
+          playerColor: playerColorRef.current,
+          mode: gameMode,
+          phase,
+        };
+        const selection = classifySelection(model, selectedSquare);
+        const isOurTurn = selection.kind === 'select-own';
 
         if (isOurTurn) {
-          const selectedPiece = interactiveGame.get(selectedSquare);
-
-          if (!selectedPiece) {
-            clearSelection();
-            return;
-          }
-
-          if (capabilities.premoves && premovesEnabled) {
-            const canMove = canPlayerMove(
-              gameMode,
-              {
-                piece: selectedPiece,
-                playerColor,
-                turn: currentPositionGame.turn(),
-              },
-            );
-
-            if (!canMove) {
-              return;
-            }
-          }
-
-          /*
-          * A manual move takes precedence over
-          * any unsent premove queue.
-          */
-          if (premoveQueueRef.current.length) {
-            clearPremoves();
-          }
-
-          makeMove(
-            selectedSquare,
-            square,
-          );
-
+          if (premoveQueueRef.current.length) clearPremoves();
+          makeMove(selectedSquare, square);
           return;
         }
-
-        if (capabilities.premoves) {
-          queueOrPromptPremove(
-            selectedSquare,
-            square,
-          );
+        if (selection.kind === 'select-premove') {
+          makeMove(selectedSquare, square);
         }
 
         return;
@@ -1882,148 +1830,103 @@ setSandboxFen(null);
     return false;
   }
 
+    function makeMove(from, to, promotion = '', shouldAnimate = true) {
+    const outcome = classifyIntent(
+      {
+        fen: getInteractiveFen(),
+        playerColor: playerColorRef.current,
+        mode: gameMode,
+        phase,
+        premoveQueue: premoveQueueRef.current,
+      },
+      { from, to, promotion },
+    );
 
-  function makeMove(
-    from,
-    to,
-    promotion = '',
-    shouldAnimate = true,
-  ) {
-    if (phase === GAME_PHASE.SANDBOX || phase === GAME_PHASE.ENDED) {
-      const baseFen = sandboxFen ?? boardFen;
-      const sandbox = new Chess(baseFen);
-      const sandboxPiece = sandbox.get(from);
+    switch (outcome.kind) {
+      case 'promotion':
+        setPromotionChoice({
+          from: outcome.from,
+          to: outcome.to,
+          color: outcome.color,
+          premove: outcome.premove,
+        });
+        return;
 
-      if (!sandboxPiece) {
+      case 'remote':
+        if (!trySendOnlineMove(outcome.from, outcome.to, outcome.promotion)) return;
+        clearPremoves();
+        closePromotionChoice();
         clearSelection();
         return;
-      }
 
-      if (isPawnPromotionMove(sandboxPiece, to) && !promotion) {
-        setPromotionChoice({
-          from,
-          to,
-          color: sandboxPiece.color,
-          premove: false,
-        });
-        return;
-      }
-
-      try {
-        const played = sandbox.move({
-          from,
-          to,
-          promotion: promotion || undefined,
-        });
-
-        if (!played) {
-          clearSelection();
+      case 'local': {
+        // Use the classifier's decision, not a re-derived one.
+        if (outcome.sandboxLike) {
+          const baseFen = sandboxFen ?? boardFen;
+          const sandbox = new Chess(baseFen);
+          try {
+            const played = sandbox.move({
+              from: outcome.from,
+              to: outcome.to,
+              promotion: outcome.promotion || undefined,
+            });
+            if (!played) { clearSelection(); return; }
+            setSandboxFen(sandbox.fen());
+            setPhase(GAME_PHASE.SANDBOX);
+            setLastMove({ from: played.from, to: played.to });
+            closePromotionChoice();
+            clearSelection();
+          } catch {
+            closePromotionChoice();
+            clearSelection();
+          }
           return;
         }
 
-        setSandboxFen(sandbox.fen());
-        setPhase(GAME_PHASE.SANDBOX);
-        setLastMove({ from: played.from, to: played.to });
+        if (!applyLocalMove(outcome.from, outcome.to, outcome.promotion, { shouldAnimate })) {
+          clearSelection();
+          return;
+        }
         closePromotionChoice();
         clearSelection();
-      } catch {
-        closePromotionChoice();
-        clearSelection();
+        return;
       }
 
-      return;
+      case 'premove':                       
+        queueOrPromptPremove(outcome.from, outcome.to, outcome.promotion);
+        return;
+
+      default:                                            
+        return;
     }
-    
+  }                                   
+
+  function applyLocalMove(from, to, promotion, { shouldAnimate = true } = {}) {
     const currentFen = fenRef.current;
     const currentGame = new Chess(currentFen);
-    const movingPiece = currentGame.get(from);
-
-    if (!movingPiece) {
-      return;
-    }
-
-    const shouldPromptPromotion = isPawnPromotionMove(movingPiece, to) && !promotion;
-
-    if (shouldPromptPromotion) {
-      setPromotionChoice({
-        from,
-        to,
-        color: movingPiece.color,
-        premove: false,
-      });
-
-      return;
-    }
-
-    if (capabilities.remoteMoves) {
-      if (
-        !canPlayerMove(gameMode, {
-          piece: movingPiece,
-          playerColor,
-          turn: currentGame.turn(),
-        })
-      ) {
-        return;
-      }
-
-      const sent = trySendOnlineMove(
-        from,
-        to,
-        promotion,
-      );
-
-      if (!sent) {
-        return;
-      }
-
-      clearPremoves();
-      closePromotionChoice();
-      clearSelection();
-
-      return;
-    }
-
-    if (!capabilities.localMoves) {
-      return;
-    }
+    const piece = currentGame.get(from);
 
     try {
-      const playedMove = currentGame.move({
-        from,
-        to,
-        promotion: promotion || undefined,
-      });
+      const played = currentGame.move({ from, to, promotion: promotion || undefined });
+      if (!played) return false;
 
-      if (!playedMove) {
-        clearSelection();
-        return;
-      }
-
-      /*
-       * Local games start from the standard position and have
-       * no server-provided initial FEN. Set it lazily on the
-       * first move so commitPosition has a base to replay from.
-       */
-      if (!gameStartFenRef.current) {
+      if (
+        !gameStartFenRef.current &&
+        (gameMode === GAME_MODE.BOT || gameMode === GAME_MODE.LOCAL)
+      ) {
         gameStartFenRef.current = currentFen;
       }
 
-      const uci =
-        `${playedMove.from}${playedMove.to}` +
-        `${playedMove.promotion ?? ''}`;
-
+      const uci = `${played.from}${played.to}${played.promotion ?? ''}`;
       commitPosition(currentGame.fen(), {
         uciMoves: [...uciHistoryRef.current, uci],
-        animate: shouldAnimate ? { from, to, piece: movingPiece } : null,
+        animate: shouldAnimate ? { from, to, piece } : null,
         clearArrows: true,
-        isCapture: Boolean(playedMove.captured)
+        isCapture: Boolean(played.captured),
       });
-
-      closePromotionChoice();
-      clearSelection();
+      return true;
     } catch {
-      closePromotionChoice();
-      clearSelection();
+      return false;
     }
   }
 
@@ -2115,83 +2018,36 @@ setSandboxFen(null);
     premoveSendingRef.current = true;
   }
 
-
-  function queueOrPromptPremove(from, to) {
+  function queueOrPromptPremove(from, to, promotion = '') {
     if (!premovesEnabled) return;
-
-    const piece = displayGame.get(from);
-    if (!piece) return;
-
-    if (isPawnPromotionMove(piece, to)) {
-      setPromotionChoice({
-        from,
-        to,
-        color: piece.color,
-        premove: true,
-      });
-
-      return;
-    }
-
-    if (queuePremove(from, to)) {
-      clearSelection();
-    }
+    if (queuePremove(from, to, promotion)) clearSelection();
   }
 
   function handlePointerDown(event, square) {
-    const piece = displayGame.get(square);
-    const interactiveGame = new Chess(getInteractiveFen());
     if (isReviewing) return;
-    if (event.button !== 0) {
+    if (event.button !== 0) return;
+
+    if (selectedSquare && square !== selectedSquare && legalMoves.includes(square)) {
       return;
     }
 
-    /*
-    * Clicking a legal destination while a piece is selected
-    * belongs to the click-to-move path, not drag initiation.
-    */
-    if (
-      selectedSquare &&
-      square !== selectedSquare &&
-      legalMoves.includes(square)
-    ) {
+    const model = {
+      fen: getInteractiveFen(),
+      playerColor: playerColorRef.current,
+      mode: gameMode,
+      phase,
+    };
+    const selection = classifySelection(model, square);
+
+    if (selection.kind !== 'select-own' && selection.kind !== 'select-premove') {
       return;
     }
 
-    const wasAlreadySelected = selectedSquare === square;
+    // FIX: removed the `!getCapabilities(gameMode).premoves` guard — it was
+    // always false because classifySelection only returns 'select-premove'
+    // when the effective capabilities allow premoves.
 
-    const isSandboxLike = phase === GAME_PHASE.SANDBOX || phase === GAME_PHASE.ENDED;
-    const color = isSandboxLike
-      ? interactiveGame.turn()
-      : capabilities.assignedColor
-        ? playerColorRef.current
-        : interactiveGame.turn();
-
-    if (!piece || !color) {
-      return;
-    }
-
-    if (piece.color !== color) {
-      return;
-    }
-
-    /*
-    * Local games only allow the side to move.
-    *
-    * Online games allow dragging our pieces during the
-    * opponent's turn to create premoves.
-    */
-    if (
-      !capabilities.premoves &&
-      interactiveGame.turn() !== color
-    ) {
-      return;
-    }
-
-    event.currentTarget.setPointerCapture(
-      event.pointerId,
-    );
-
+    event.currentTarget.setPointerCapture(event.pointerId);
     suppressPieceClickRef.current = true;
 
     setPointerDrag({
@@ -2201,8 +2057,8 @@ setSandboxFen(null);
       moved: false,
       clientX: event.clientX,
       clientY: event.clientY,
-      piece,
-      wasAlreadySelected
+      piece: selection.piece,
+      wasAlreadySelected: selectedSquare === square,
     });
 
     selectSquare(square);
@@ -2272,47 +2128,27 @@ setSandboxFen(null);
       return;
     }
 
-
-    if (pointerDrag.moved) { 
-      const interactiveGame = new Chess(getInteractiveFen());
-      const isSandboxLike =
-        phase === GAME_PHASE.SANDBOX || phase === GAME_PHASE.ENDED;
-      const color = isSandboxLike
-        ? interactiveGame.turn()
-        : capabilities.assignedColor
-          ? playerColorRef.current
-          : interactiveGame.turn();
-      const isOurTurn = interactiveGame.turn() === color;
+    if (pointerDrag.moved) {
+      const model = {
+        fen: getInteractiveFen(),
+        playerColor: playerColorRef.current,
+        mode: gameMode,
+        phase,
+      };
+      const selection = classifySelection(model, pointerDrag.square);
+      const isOurTurn = selection.kind === 'select-own';
 
       const availableMoves = isOurTurn
-        ? getLegalMovesForPiece(getInteractiveFen(), pointerDrag.square)
-        : capabilities.premoves
+        ? getLegalMovesForPiece(model.fen, pointerDrag.square)
+        : selection.kind === 'select-premove'
           ? getAvailablePremoveMoves(pointerDrag.square)
           : [];
 
-      const canMove = availableMoves.some(
-        (move) =>
-          move.to === pointerDrag.destination,
-      );
+      const canMove = availableMoves.some((m) => m.to === pointerDrag.destination);
 
       if (canMove) {
-        if (isOurTurn) {
-          if (premoveQueueRef.current.length) {
-            clearPremoves();
-          }
-
-          makeMove(
-            pointerDrag.square,
-            pointerDrag.destination,
-            '',
-            false,
-          );
-        } else if (capabilities.premoves && premovesEnabled) {
-          queueOrPromptPremove(
-            pointerDrag.square,
-            pointerDrag.destination,
-          );
-        }
+        if (isOurTurn && premoveQueueRef.current.length) clearPremoves();
+        makeMove(pointerDrag.square, pointerDrag.destination, '', false); 
       }
     }
 
@@ -2367,24 +2203,23 @@ setSandboxFen(null);
     const color = playerColorRef.current;
     if (!gameIdRef.current || !color) return false;
 
-    const nextMove = { from, to, promotion };
-
-    // Build the FEN that includes the existing queue.
+    // The classifier already validated this intent before we got here,
+    // but re-validating here is cheap and protects the flush path
+    // (tryExecuteNextPremove) which calls queuePremove-like logic directly.
     const baseFen = premoveQueueRef.current.length
       ? getPremovePosition(fenRef.current, premoveQueueRef.current, color) ?? fenRef.current
       : fenRef.current;
+    if (!validatePremoveSequence(baseFen, [{ from, to, promotion }], color, true)) {
+      return false;
+    }
 
-    const valid = validatePremoveSequence(baseFen, [nextMove], color, true);
-    if (!valid) return false;
-
-    const nextQueue = [...premoveQueueRef.current, nextMove];
+    const nextQueue = [...premoveQueueRef.current, { from, to, promotion }];
     premoveQueueRef.current = nextQueue;
     setPremoveQueue(nextQueue);
 
     if (new Chess(fenRef.current).turn() === color && !premoveSendingRef.current) {
       window.setTimeout(() => tryExecuteNextPremove(), 0);
     }
-
     return true;
   }
   

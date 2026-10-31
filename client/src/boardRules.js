@@ -1,8 +1,10 @@
 import { Chess } from 'chess.js';
 
-
 function normalizeFen(fen) {
-  return fen === '-' || fen === 'startpos' ? undefined : fen;
+  if (typeof fen !== 'string') return undefined;
+  const trimmed = fen.trim();
+  if (trimmed === '' || trimmed === '-' || trimmed === 'startpos') return undefined;
+  return trimmed;
 }
 
 function parseUciMoves(moves) {
@@ -11,6 +13,10 @@ function parseUciMoves(moves) {
   }
 
   return (moves ?? '').trim().split(/\s+/).filter(Boolean);
+}
+
+function isPawnPromotionMove(piece, to) {
+  return piece.type === 'p' && ['1', '8'].includes(to[1]);
 }
 
 function makeMoveFromUci(uci) {
@@ -437,4 +443,5 @@ function getPremovePosition(fen, moves, color) {
 }
 
 export { normalizeFen, parseUciMoves, makeMoveFromUci, getLegalMovesForPiece, applyMoves, getCapturedPieces, getUciHistory, getMoveHistory,
-   getCheckedKingSquare, setFenTurn, clearFenEnPassant, getPremoveMovesForPiece, applyPremove, validatePremoveSequence, getPremovePosition, truncateUciMoves };
+   getCheckedKingSquare, setFenTurn, clearFenEnPassant, getPremoveMovesForPiece, applyPremove, validatePremoveSequence, getPremovePosition,
+    truncateUciMoves, isPawnPromotionMove, };

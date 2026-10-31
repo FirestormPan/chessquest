@@ -157,7 +157,7 @@ export default function RightRail({
                     : `Equip ${folder} piece skin`
               }
             >
-              <img src={`/${folder}/king.png`} alt={`${folder} king skin`} />
+              <img src={`images/${folder}/king.png`} alt={`${folder} king skin`} />
               <span>{folder}</span>
             </button>
           ))}
