@@ -91,6 +91,11 @@ export default function RightRail({
     strength: botStrength,
     colorMode: botColorMode,
   } = botGame;
+  const canStartNewGame =
+  phase === GAME_PHASE.IDLE ||
+  phase === GAME_PHASE.ENDED ||
+  phase === GAME_PHASE.SANDBOX;
+
   const humanColor = playerColor ?? 'w';
   const botColor = humanColor === 'w' ? 'b' : 'w';
   const humanCaptured = capturedPieces[humanColor];
@@ -260,7 +265,7 @@ export default function RightRail({
           className="action-button"
           type="button"
           onClick={onPlayBot}
-          disabled={phase !== GAME_PHASE.IDLE}
+          disabled={!canStartNewGame}
         >
           Play vs Bot (~{botStrength})
         </button>
@@ -384,7 +389,7 @@ export default function RightRail({
         <TimeControlPicker
           value={selectedTimeControl}
           onChange={setSelectedTimeControl}
-          disabled={phase !== GAME_PHASE.IDLE}
+          disabled={!canStartNewGame}
         />
       )}
 

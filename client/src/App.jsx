@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { Chess } from 'chess.js';
-import {  parseUciMoves,  getLegalMovesForPiece,  applyMoves, applyPremove ,  getCapturedPieces,  getMoveHistory,  getCheckedKingSquare,  getPremoveMovesForPiece,  validatePremoveSequence, getPremovePosition, makeMoveFromUci , truncateUciMoves, normalizeFen }   from './boardRules';
+import {  parseUciMoves,  getLegalMovesForPiece,  applyMoves, applyPremove ,  getCapturedPieces,  getMoveHistory,  getCheckedKingSquare,  getPremoveMovesForPiece,  validatePremoveSequence, getPremovePosition , truncateUciMoves, normalizeFen }   from './boardRules';
 import { GAME_MODE, GAME_PHASE, getEffectiveCapabilities } from './gameMode';
 import { TIME_CONTROL_CATEGORIES,  isRatedAllowed,} from './timeControls';
 import ChessBoard from './components/ChessBoard';
@@ -10,49 +10,14 @@ import RightRail from './components/RightRail';
 import { useChessSounds } from './hooks/useChessSounds';
 import { SKIN_FOLDERS } from './skins';
 import { classifyIntent, classifySelection } from './moveIntent';
+import { createGameSocketHandlers } from './gameSocketHandlers';
+import { usePremoves } from './hooks/usePremoves';
 
 const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const ranks = [8, 7, 6, 5, 4, 3, 2, 1];
 
 const DOUBLE_CLICK_MS = 300;
 
-function clockValue(value) {
-  const milliseconds = Number(value);
-  return Number.isFinite(milliseconds) ? milliseconds : null;
-}
-
-function describeGameResult(event, { playerColor }) {
-  const winner = event.winner; // 'white' | 'black' | undefined
-
-  if (winner === 'white' || winner === 'black') {
-    const winnerColor = winner === 'white' ? 'w' : 'b';
-    return winnerColor === playerColor ? 'You won' : 'Opponent won';
-  }
-
-  switch (event.status) {
-    case 'draw':
-    case 'stalemate':
-      return 'Draw';
-    case 'aborted':
-      return 'Game aborted';
-    case 'noStart':
-      return 'Game did not start';
-    default:
-      return `Game ended (${event.status})`;
-  }
-}
-
-
-function appendChatMessageIfMissing(messages, newMessage) {
-  const alreadyShown = messages.some(
-    (message) =>
-      message.room === newMessage.room &&
-      message.username === newMessage.username &&
-      message.text === newMessage.text,
-  );
-
-  return alreadyShown ? messages : [...messages, newMessage];
-}
 
 function App() {
   const socketRef = useRef(null);
@@ -77,9 +42,6 @@ function App() {
   const selectedSquareRef = useRef(null);
 
   const animationTimerRef = useRef(null);
-
-  const premoveQueueRef = useRef([]);
-  const premoveSendingRef = useRef(false);
 
   const matchmakingAttemptRef = useRef(null);
 
@@ -161,7 +123,6 @@ function App() {
   const [moveHistory, setMoveHistory] = useState([]);
   const [uciHistory, setUciHistory] = useState([]);
 
-  const [premoveQueue, setPremoveQueue] = useState([]);
   const [premovesEnabled, setPremovesEnabled] = useState(true);
 
   const botSearchControllerRef = useRef(null);
@@ -194,33 +155,38 @@ function App() {
   const canStepForward = effectivePly < totalPlies;
 
   const capabilities = useMemo(() => getEffectiveCapabilities(gameMode, phase), [gameMode, phase]);
+  
+  const {
+    premoveSquares,
+    clearPremoves,
+    getAvailablePremoveMoves,
+    queuePremove,
+    queueOrPromptPremove,
+    tryExecuteNextPremove,
+    reconcilePremoves,
+    premoveQueueRef
+  } = usePremoves({
+    socketRef,
+    gameIdRef,
+    playerColorRef,
+    fenRef,
+    premovesEnabled,
+    capabilities,
+    sendOnlineMove: trySendOnlineMove,
+    clearSelection,
+  });
 
-  const premoveSquares = useMemo(() => {
-    const squares = new Set();
+  const displayFen = (() => {
+    if (!premoveQueueRef.current.length || !playerColor) return fen;
 
-    for (const move of premoveQueue) {
-      squares.add(move.from);
-      squares.add(move.to);
-    }
-
-    return squares;
-  }, [premoveQueue]);
-
-
-  // for premove simulation
-  const currentPositionGame = useMemo(() => new Chess(fen), [fen]);
-
-  const displayFen = useMemo(() => {
-    if (!premoveQueue.length || !playerColor) return fen;
-
-    const PremoveFen = getPremovePosition(
+    const premoveFen = getPremovePosition(
       fen,
-      premoveQueue,
+      premoveQueueRef.current,
       playerColor,
     );
 
-    return PremoveFen ?? fen;
-  }, [fen, premoveQueue, playerColor]);
+    return premoveFen ?? fen;
+  })();
 
   const reviewFen = useMemo(() => {
     if (reviewPly == null) return null;
@@ -461,35 +427,6 @@ function handleSelectPly(ply) {
     return nextFen;
   }
 
-  function clearPremoves() {
-    premoveQueueRef.current = [];
-    setPremoveQueue([]);
-    premoveSendingRef.current = false;
-  }
-
-  function getAvailablePremoveMoves(square) {
-    const color = playerColorRef.current;
-
-    if (!capabilities.premoves || !color) {
-      return [];
-    }
-
-    const simulatedFen = getPremovePosition(
-      fenRef.current,
-      premoveQueueRef.current,
-      color,
-    );
-
-    if (!simulatedFen) {
-      return [];
-    }
-
-    return getPremoveMovesForPiece(
-      simulatedFen,
-      square,
-      color,
-    );
-  }
 
 function selectSquare(square) {
   const model = {
@@ -521,88 +458,6 @@ function selectSquare(square) {
   clearSelection();
 }
 
-function reconcilePremoves(nextFen, newMoves) {
-  let queue = premoveQueueRef.current;
-
-  if (!queue.length) {
-    return;
-  }
-
-  /*
-   * Only remove the first premove after the server
-   * has confirmed that exact UCI move.
-   */
-  if (premoveSendingRef.current) {
-    const sentMove = queue[0];
-
-    const sentUci =
-      `${sentMove.from}${sentMove.to}${sentMove.promotion ?? ''}`;
-
-    if (newMoves.includes(sentUci)) {
-      queue = queue.slice(1);
-
-      premoveQueueRef.current = queue;
-      setPremoveQueue(queue);
-
-      premoveSendingRef.current = false;
-    }
-  }
-
-  queue = premoveQueueRef.current;
-
-  if (!queue.length) {
-    return;
-  }
-
-  const color = playerColorRef.current;
-
-  if (!color) {
-    clearPremoves();
-    return;
-  }
-
-  // Drop leading premoves that are now impossible.
-  // A recapture premove is only valid if the destination
-  // no longer holds our own piece.
-  while (queue.length) {
-    const head = queue[0];
-    const headGame = new Chess(nextFen);
-    const dest = headGame.get(head.to);
-
-    const ownDestination = dest && dest.color === color;
-
-    // Validate the whole remaining sequence strictly.
-    const valid = !ownDestination
-      && validatePremoveSequence(nextFen, queue, color, false);
-
-    if (valid) break;
-
-    // If the head was a recapture that never happened,
-    // drop the entire chain (chained premoves depended on it).
-    // Otherwise just trim the tail.
-    if (ownDestination) {
-      queue = [];
-      break;
-    }
-
-    queue = queue.slice(0, -1);
-  }
-
-  if (queue.length !== premoveQueueRef.current.length) {
-    premoveQueueRef.current = queue;
-    setPremoveQueue(queue);
-  }
-
-  if (!queue.length) return;
-
-  const currentGame = new Chess(nextFen);
-  if (
-    currentGame.turn() === color &&
-    !premoveSendingRef.current
-  ) {
-    window.setTimeout(() => tryExecuteNextPremove(), 0);
-  }
-}
 
   function handleResign() {
     if (!confirmResign) {
@@ -838,10 +693,6 @@ function reconcilePremoves(nextFen, newMoves) {
   }, [gameEndMessage]);
 
   useEffect(() => {
-    premoveQueueRef.current = premoveQueue;
-  }, [premoveQueue]);
-
-  useEffect(() => {
     if (selectedTimeControl.rated && !isRatedAllowed(selectedTimeControl.time)) {
       setSelectedTimeControl((current) =>  current.rated ? { ...current, rated: false } : current )
     }
@@ -860,13 +711,6 @@ function reconcilePremoves(nextFen, newMoves) {
       .catch(() => setAccount(null))
       .finally(() => setAuthLoading(false));
   }, []);
-
-
-  useEffect(() => {
-    if (!premovesEnabled) {
-      clearPremoves();
-    }
-  }, [premovesEnabled]);
 
   useEffect(() => {
     if (
@@ -952,6 +796,45 @@ function reconcilePremoves(nextFen, newMoves) {
     stepForward,
   ]);
 
+  const socketHandlersRef = useRef(null);
+
+  socketHandlersRef.current = createGameSocketHandlers({
+    gameStartFenRef,
+    uciHistoryRef,
+    playerColorRef,
+    gameIdRef,
+    matchmakingAttemptRef,
+    drawPendingRef,
+    takebackPendingRef,
+    selectedSquareRef,
+    account,
+    setGameStatus,
+    setGameMode,
+    setMatchmaking,
+    setPhase,
+    setSandboxFen,
+    setGameId,
+    setGameRated,
+    setPlayerColor,
+    setOpponentGone,
+    setClaimWinInSeconds,
+    setClaimPending,
+    setDrawOffer,
+    setDrawPending,
+    setTakebackOffer,
+    setTakebackPending,
+    setChatMessages,
+    setChatError,
+    setClockSnapshot,
+    setGameEndMessage,
+    setArrows,
+    setLegalMoves,
+    startSession,
+    commitPosition,
+    clearSelection,
+    clearPremoves,
+    reconcilePremoves,
+  });
 
 
   useEffect(() => {
@@ -997,373 +880,7 @@ function reconcilePremoves(nextFen, newMoves) {
 
       socket.onmessage = (message) => {
         if (socketRef.current !== socket) return;
-
-        let payload;
-
-        try {
-          payload = JSON.parse(message.data);
-        } catch {
-          console.error("Failed to parse WS message:", message.data);
-          setGameStatus('Received an invalid message from the game server');
-          return;
-        }
-
-        if (payload.type === 'game.found') {
-
-          matchmakingAttemptRef.current = null;
-          gameIdRef.current = payload.gameId;
-          setGameMode(GAME_MODE.LICHESS);
-          setMatchmaking(false);
-          setGameStatus('Opponent found, waiting for game details...');
-          return;
-        }
-
-        if (payload.type === 'error') {
-          if (payload.scope === 'chat') {
-            setChatError(payload.message);
-          }
-
-          if (payload.scope === 'game.move') {
-            clearPremoves();
-          }
-
-          if (
-            payload.message === 'Draw request was rejected'
-          ) {
-            drawPendingRef.current = false;
-            setDrawPending(false);
-          }
-
-          if (payload.scope === 'matchmaking') {
-            matchmakingAttemptRef.current = null;
-            setMatchmaking(false);
-            setPhase(GAME_PHASE.IDLE);
-          }
-          setGameStatus(payload.message);
-
-          return;
-        }
-
-        if (payload.type === 'game.draw.result') {
-          if (!payload.ok) {
-            drawPendingRef.current = false;
-            setDrawPending(false);
-
-            setGameStatus(
-              payload.message ??
-                'Draw request was rejected',
-            );
-          }
-
-          return;
-        }
-
-        if (payload.type === 'game.takeback.result') {
-          if (!payload.ok) {
-            takebackPendingRef.current = false;
-            setTakebackPending(false);
-            setGameStatus(payload.message ?? 'Takeback request was rejected');
-          }
-          return;
-        }
-
-        if (payload.type === 'game.claimVictory.result') {
-          if (!payload.ok) {
-            setClaimPending(false);
-            setGameStatus(
-              payload.message ?? 'Claim was rejected by Lichess',
-            );
-          }
-          return;
-        }
-
-        if (payload.type === 'game.chat.error') {
-          setChatError(payload.message);
-          return;
-        }
-
-        if (payload.type === 'game.chat.sent') {
-          setChatMessages((current) =>
-            appendChatMessageIfMissing(current, {
-              room: payload.room,
-              username: account.username,
-              text: payload.text,
-            }),
-          );
-
-          return;
-        }
-
-        if (payload.type !== 'game.event') {
-          return;
-        }
-
-        const event = payload.event;
-
-        if (event.type === 'opponentGone') {
-          setOpponentGone(Boolean(event.gone));
-          setClaimWinInSeconds(
-            typeof event.claimWinInSeconds === 'number'
-              ? event.claimWinInSeconds
-              : null,
-          );
-          return;
-        }
-        
-        if (event.type === 'chatLine') {
-          setChatMessages((current) =>
-            appendChatMessageIfMissing(current, event),
-          );
-
-          return;
-        }
-
-        if (event.type === 'gameFull') {
-          const color =
-            event.white?.id?.toLowerCase() === account.username?.toLowerCase()
-              ? 'w'
-              : 'b';
-
-          localStorage.setItem('chessquest:active-game', event.id);
-
-          const moves = parseUciMoves(event.state.moves);  
-
-          playerColorRef.current = color;
-          setPlayerColor(color);
-
-          gameIdRef.current = event.id;
-          setGameId(event.id);
-          setGameRated(Boolean(event.rated));
-
-          setGameMode(GAME_MODE.LICHESS);
-          setSandboxFen(null);
-          setPhase(
-            event.state.status === 'started'
-              ? GAME_PHASE.PLAYING
-              : GAME_PHASE.ENDED,
-          );
-          setMatchmaking(false);
-          setGameStatus('Game in progress');
-
-          setOpponentGone(false);
-          setClaimWinInSeconds(null);
-          setClaimPending(false);
-
-          setDrawOffer(false);
-          drawPendingRef.current = false;
-          setDrawPending(false);
-
-          setChatMessages(
-            Array.isArray(event.chat) ? event.chat : [],
-          );
-
-          setChatError('');
-
-          matchmakingAttemptRef.current = null;
-          setMatchmaking(false);
-
-          let nextFen;
-          try {
-            nextFen = startSession(event.initialFen, moves);
-          } catch (err) {
-            console.error('startSession failed', {
-              initialFen: event.initialFen,
-              moves,
-              err,
-            });
-            try {
-              const startpos = new Chess().fen();
-              nextFen = applyMoves(startpos, moves);
-              gameStartFenRef.current = startpos;
-              commitPosition(nextFen, { uciMoves: moves, clearArrows: true });
-            } catch (err2) {
-              console.error('startSession fallback also failed', err2);
-              const startpos = new Chess().fen();
-              gameStartFenRef.current = startpos;
-              nextFen = startpos;
-              commitPosition(nextFen, { uciMoves: [], clearArrows: true });
-              setGameStatus(
-                'Could not replay the game moves — showing the starting position',
-              );
-            }
-          }
-
-          setClockSnapshot({
-            wtime: clockValue(event.state.wtime),
-            btime: clockValue(event.state.btime),
-            winc: clockValue(event.clock?.increment) ?? 0,
-            binc: clockValue(event.clock?.increment) ?? 0,
-            turn: new Chess(nextFen).turn(),
-            status: event.state.status,
-            updatedAt: Date.now(),
-          });
-
-          if (event.state.status !== 'started') {
-            const result = describeGameResult(
-              { winner: undefined, status: event.state.status },
-              { playerColor: color },
-            );
-
-            setChatMessages((current) => [
-              ...current,
-              { room: 'system', username: '', text: result },
-            ]);
-
-            setGameStatus(result);
-            setGameEndMessage(result);
-
-            localStorage.removeItem('chessquest:active-game');
-
-            gameIdRef.current = null;
-            setGameId(null);
-
-            setGameMode(GAME_MODE.LOCAL);
-
-            setArrows([]);
-            clearSelection();
-            clearPremoves();
-          }
-
-          return;
-        }
-
-        if (event.type === 'gameState' && gameStartFenRef.current) {
-          const nextFen = applyMoves(
-            gameStartFenRef.current,
-            event.moves,
-          );
-
-          const moves = parseUciMoves(
-            event.moves,
-          );
-
-          const newMoves = moves.slice(
-            uciHistoryRef.current.length,
-          );
-          if (newMoves.length > 0) {
-            setSandboxFen(null);
-          }
-          setPhase(
-            event.status === 'started'
-              ? GAME_PHASE.PLAYING
-              : GAME_PHASE.ENDED,
-          );
-
-          const moveWasMade = newMoves.length > 0;
-          const isCapture = moveWasMade ? (() => {
-            const before = getCapturedPieces(
-              gameStartFenRef.current,
-              moves.slice(0, uciHistoryRef.current.length),
-            );
-            const after = getCapturedPieces(gameStartFenRef.current, moves);
-            return after.w.length + after.b.length > before.w.length + before.b.length;
-          })() : false;
-
-          const ownDrawOffer = playerColorRef.current === 'w' ? event.wdraw : event.bdraw;
-          const opponentDrawOffer = playerColorRef.current === 'w' ? event.bdraw : event.wdraw;
-
-          const ownTakebackOffer =
-            playerColorRef.current === 'w' ? event.wtakeback : event.btakeback;
-          const opponentTakebackOffer =
-            playerColorRef.current === 'w' ? event.btakeback : event.wtakeback;
-
-          if (moveWasMade) {
-            takebackPendingRef.current = false;
-            setTakebackPending(false);
-            setTakebackOffer(false);
-            drawPendingRef.current = false;
-            setDrawPending(false);
-            setDrawOffer(false);
-          } else {
-            setDrawOffer(Boolean(opponentDrawOffer));
-            drawPendingRef.current = Boolean(ownDrawOffer);
-            setDrawPending(Boolean(ownDrawOffer));
-
-            setTakebackOffer(Boolean(opponentTakebackOffer));
-            takebackPendingRef.current = Boolean(ownTakebackOffer);
-            setTakebackPending(Boolean(ownTakebackOffer));
-          }
-
-          commitPosition(nextFen, {
-            uciMoves: moves,
-            clearArrows: newMoves.length > 0,
-            isCapture
-          });
-
-          const gameEnded = event.status !== 'started';
-
-          if (gameEnded) {
-            clearSelection();
-            clearPremoves();
-          } else {
-            reconcilePremoves(
-              nextFen,
-              newMoves,
-            );
-          }
-
-          if (!gameEnded && selectedSquareRef.current) {
-            const updatedMoves =
-              getLegalMovesForPiece(
-                nextFen,
-                selectedSquareRef.current,
-              );
-
-            if (updatedMoves.length > 0) {
-              setLegalMoves(
-                updatedMoves.map(
-                  (move) => move.to,
-                ),
-              );
-            } else {
-              clearSelection();
-            }
-          }
-
-          setClockSnapshot((current) => ({
-            ...current,
-            wtime: clockValue(event.wtime),
-            btime: clockValue(event.btime),
-            turn: new Chess(nextFen).turn(),
-            status: event.status,
-            updatedAt: Date.now(),
-          }));
-
-          if (gameEnded) {
-            const result = describeGameResult(event, {
-              playerColor: playerColorRef.current,
-            });
-
-            setChatMessages((current) => [
-              ...current,
-              {
-                room: 'system',
-                username: '',
-                text: result,
-              },
-            ]);
-
-            setGameStatus(result);
-            setGameEndMessage(result);
-
-            localStorage.removeItem('chessquest:active-game');
-
-            setOpponentGone(false);
-            setClaimWinInSeconds(null);
-            setClaimPending(false);
-
-            gameIdRef.current = null;
-            setGameId(null);
-
-            // ADD THESE TWO LINES:
-            setGameMode(GAME_MODE.LOCAL);
-            setPhase(GAME_PHASE.ENDED); 
-
-            setArrows([]);
-            clearSelection();
-            clearPremoves();
-          }
-        }
+        socketHandlersRef.current.dispatch(message);
       };
 
       socket.onerror = () => {
@@ -1621,7 +1138,7 @@ function reconcilePremoves(nextFen, newMoves) {
       if (matchmakingAttemptRef.current?.id === attemptId) {
         matchmakingAttemptRef.current = null;
       }
-
+      setPhase(GAME_PHASE.IDLE);
       setMatchmaking(false);
       setGameStatus(error.message);
     } finally {
@@ -1980,48 +1497,7 @@ function reconcilePremoves(nextFen, newMoves) {
     );
   }
 
-  function tryExecuteNextPremove() {
-    if (!gameIdRef.current || premoveSendingRef.current) return;
-
-    const queue = premoveQueueRef.current;
-    if (!queue.length) return;
-
-    const color = playerColorRef.current;
-    if (!color) { clearPremoves(); return; }
-
-    const currentFen = fenRef.current;
-    const currentGame = new Chess(currentFen);
-    if (currentGame.turn() !== color) return;
-
-    const move = queue[0];
-
-    // A premove onto our own piece means the expected
-    // capture never happened -> drop it.
-    const destination = currentGame.get(move.to);
-    if (destination && destination.color === color) {
-      clearPremoves();
-      return;
-    }
-
-    // Use the same simulation used for validation, so recaptures
-    // and en passant are handled identically.
-    const PremoveFen = applyPremove(currentFen, move, color, false);
-    if (!PremoveFen) { clearPremoves(); return; }
-
-    const sent = trySendOnlineMove(
-      move.from,
-      move.to,
-      move.promotion ?? '',
-    );
-
-    if (!sent) return;
-    premoveSendingRef.current = true;
-  }
-
-  function queueOrPromptPremove(from, to, promotion = '') {
-    if (!premovesEnabled) return;
-    if (queuePremove(from, to, promotion)) clearSelection();
-  }
+  
 
   function handlePointerDown(event, square) {
     if (isReviewing) return;
@@ -2042,10 +1518,6 @@ function reconcilePremoves(nextFen, newMoves) {
     if (selection.kind !== 'select-own' && selection.kind !== 'select-premove') {
       return;
     }
-
-    // FIX: removed the `!getCapabilities(gameMode).premoves` guard — it was
-    // always false because classifySelection only returns 'select-premove'
-    // when the effective capabilities allow premoves.
 
     event.currentTarget.setPointerCapture(event.pointerId);
     suppressPieceClickRef.current = true;
@@ -2196,30 +1668,6 @@ function reconcilePremoves(nextFen, newMoves) {
       }),
     );
 
-    return true;
-  }
-
-  function queuePremove(from, to, promotion = '') {
-    const color = playerColorRef.current;
-    if (!gameIdRef.current || !color) return false;
-
-    // The classifier already validated this intent before we got here,
-    // but re-validating here is cheap and protects the flush path
-    // (tryExecuteNextPremove) which calls queuePremove-like logic directly.
-    const baseFen = premoveQueueRef.current.length
-      ? getPremovePosition(fenRef.current, premoveQueueRef.current, color) ?? fenRef.current
-      : fenRef.current;
-    if (!validatePremoveSequence(baseFen, [{ from, to, promotion }], color, true)) {
-      return false;
-    }
-
-    const nextQueue = [...premoveQueueRef.current, { from, to, promotion }];
-    premoveQueueRef.current = nextQueue;
-    setPremoveQueue(nextQueue);
-
-    if (new Chess(fenRef.current).turn() === color && !premoveSendingRef.current) {
-      window.setTimeout(() => tryExecuteNextPremove(), 0);
-    }
     return true;
   }
   
