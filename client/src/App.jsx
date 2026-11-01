@@ -14,23 +14,24 @@ import { createGameSocketHandlers } from './gameSocketHandlers';
 import { usePremoves } from './hooks/usePremoves';
 import { useMatchmaking } from './hooks/useMatchmaking';
 import { useToggle } from './hooks/useToggle';
+import { useSyncedRef } from './hooks/useSyncedRef';
 
 const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const ranks = [8, 7, 6, 5, 4, 3, 2, 1];
 
 const DOUBLE_CLICK_MS = 300;
 
+const STARTING_FEN = new Chess().fen();
 
 function App() {
   const socketRef = useRef(null);
 
-  const gameStartFenRef  = useRef(null);
-  const fenRef = useRef(new Chess().fen());
+  const gameStartFenRef = useRef(null);
+  
 
-  const uciHistoryRef = useRef([]);
-
-  const playerColorRef = useRef(null);
-  const gameIdRef = useRef(null);
+  const [fen, setFen, fenRef] = useSyncedRef(STARTING_FEN);
+  const [uciHistory, setUciHistory, uciHistoryRef] = useSyncedRef([]);
+  const [playerColor, setPlayerColor, playerColorRef] = useSyncedRef(null);;
 
   const [phase, setPhase] = useState('idle');
   const [sandboxFen, setSandboxFen] = useState(null);
@@ -41,7 +42,7 @@ function App() {
 
   const lastClickRef = useRef({ square: null, time: 0 });
   const suppressPieceClickRef = useRef(false);
-  const selectedSquareRef = useRef(null);
+
 
   const animationTimerRef = useRef(null);
 
@@ -53,17 +54,17 @@ function App() {
 
   const [gameRated, setGameRated] = useState(false);
 
-  const [fen, setFen] = useState(() => new Chess().fen());
   const [lastMove, setLastMove] = useState(null);
   const [moveAnimation, setMoveAnimation] = useState(null);
-  const [selectedSquare, setSelectedSquare] = useState(null);
   const [legalMoves, setLegalMoves] = useState([]);
   const [pointerDrag, setPointerDrag] = useState(null);
+
+  const [selectedSquare, setSelectedSquare, selectedSquareRef] = useSyncedRef(null);
+  const [gameId, setGameId, gameIdRef] = useSyncedRef(null);
 
   const [account, setAccount] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
 
-  const [gameId, setGameId] = useState(null);
   const [gameMode, setGameMode] = useState(GAME_MODE.LOCAL);
 
   const [gameStatus, setGameStatus] = useState('');
@@ -85,7 +86,6 @@ function App() {
     };
   });
 
-  const [playerColor, setPlayerColor] = useState(null);
   const [socketReady, setSocketReady] = useState(false);
 
   const [capturedPieces, setCapturedPieces] = useState({
@@ -118,7 +118,6 @@ function App() {
   const chatMessagesRef = useRef(null);
 
   const [moveHistory, setMoveHistory] = useState([]);
-  const [uciHistory, setUciHistory] = useState([]);
 
   const [premovesEnabled, setPremovesEnabled] = useState(true);
 
@@ -315,8 +314,7 @@ function App() {
     setBotGame((current) => ({ ...current, colorMode: mode }));
   }
 
-  function clearSelection() {
-    selectedSquareRef.current = null;
+  function clearSelection() {    
     setSelectedSquare(null);
     setLegalMoves([]);
   }
@@ -370,52 +368,23 @@ function App() {
     if (chatError) setChatError('');
   }
 
-  function commitPosition(nextFen, {
-    uciMoves,
-    animate = null,
-    clearArrows = false,
-    isCapture = false
-  }) {
-
-    uciHistoryRef.current = uciMoves;
-
-    if (animate) {
-      animateMove(animate.from, animate.to, animate.piece, isCapture);
-    }
-
-    if (clearArrows) {
-      setArrows([]);
-    }
-
+  function commitPosition(nextFen, { uciMoves, animate = null, clearArrows = false, isCapture = false }) {
+    if (animate) { animateMove(animate.from, animate.to, animate.piece, isCapture); }
+    if (clearArrows) { setArrows([]); }
     const baseFen = gameStartFenRef.current;
-
     const lastUciMove = uciMoves[uciMoves.length - 1];
-
-    setLastMove(
-      lastUciMove
-        ? {
-            from: lastUciMove.slice(0, 2),
-            to: lastUciMove.slice(2, 4),
-          }
-        : null,
-    );
-
+    setLastMove(lastUciMove ? { from: lastUciMove.slice(0, 2), to: lastUciMove.slice(2, 4) } : null);
     setUciHistory(uciMoves);
     setMoveHistory(getMoveHistory(baseFen, uciMoves));
     setCapturedPieces(getCapturedPieces(baseFen, uciMoves));
-
-    fenRef.current = nextFen;
     setFen(nextFen);
     setReviewPly(null);
   }
 
   function resetPosition(startFen) {
-    const initial = startFen ?? new Chess().fen();
-
-    uciHistoryRef.current = [];
+    const initial = startFen ?? STARTING_FEN;
+    
     gameStartFenRef.current = initial;
-    fenRef.current = initial;
-
     setFen(initial);
     setUciHistory([]);
     setMoveHistory([]);
@@ -427,7 +396,7 @@ function App() {
   function startSession(initialFen, uciMoves) {
     clearPremoves();
     const normalized = normalizeFen(initialFen);
-    const base = normalized ?? new Chess().fen();
+    const base = normalized ?? STARTING_FEN;
 
     const nextFen = applyMoves(base, uciMoves);
 
@@ -453,7 +422,6 @@ function App() {
     if (selection.kind === 'select-own') {
       const moves = getLegalMovesForPiece(model.fen, square);
       if (!moves.length) { clearSelection(); return; }
-      selectedSquareRef.current = square;
       setSelectedSquare(square);
       setLegalMoves(moves.map((m) => m.to));
       return;
@@ -462,7 +430,6 @@ function App() {
     if (selection.kind === 'select-premove') {
       const moves = getAvailablePremoveMoves(square);
       if (!moves.length) { clearSelection(); return; }
-      selectedSquareRef.current = square;
       setSelectedSquare(square);
       setLegalMoves(moves.map((m) => m.to));
       return;
@@ -982,9 +949,6 @@ function App() {
 
     setClockSnapshot(null);
 
-    playerColorRef.current = null;
-    gameIdRef.current = null;    
-
     resetBot();
     setConfirmResign(false);
 
@@ -1044,10 +1008,7 @@ function App() {
       setTakebackPending(false);
       setTakebackOffer(false);
 
-      gameIdRef.current = null;
-      gameStartFenRef.current = null;
-      playerColorRef.current = null;
-      uciHistoryRef.current = [];
+      resetPosition();
 
       setGameId(null);
       setPlayerColor(null);
@@ -1075,11 +1036,8 @@ function App() {
     botSearchControllerRef.current?.abort();
     clearPremoves();
 
-    const startFen = new Chess().fen();
+    const startFen = STARTING_FEN;
     resetPosition(startFen);
-
-    playerColorRef.current = humanColor;
-    gameIdRef.current = null;
     
     setGameId(null);
     setGameMode(GAME_MODE.BOT);

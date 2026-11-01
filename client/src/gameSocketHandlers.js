@@ -49,8 +49,6 @@ export function createGameSocketHandlers({
   uciHistoryRef,
   playerColorRef,
   gameIdRef,
-  drawPendingRef,
-  takebackPendingRef,
   selectedSquareRef,
 
   // read-only state (from the latest render)
@@ -104,7 +102,6 @@ export function createGameSocketHandlers({
     setClaimWinInSeconds(null);
     setClaimPending(false);
 
-    gameIdRef.current = null;
     setGameId(null);
     setGameMode(GAME_MODE.LOCAL);
     setPhase(GAME_PHASE.ENDED);
@@ -115,7 +112,6 @@ export function createGameSocketHandlers({
   }
 
   function handleGameFound(payload) {
-    gameIdRef.current = payload.gameId;
     onGameFound(payload);
     setGameMode(GAME_MODE.LICHESS);
     setGameStatus('Opponent found, waiting for game details...');
@@ -192,10 +188,8 @@ export function createGameSocketHandlers({
 
     const moves = parseUciMoves(event.state.moves);
 
-    playerColorRef.current = color;
     setPlayerColor(color);
-
-    gameIdRef.current = event.id;
+    
     setGameId(event.id);
     setGameRated(Boolean(event.rated));
 
