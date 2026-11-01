@@ -3,7 +3,7 @@ import {  useRef, useState } from 'react';
 import { GAME_PHASE } from '../gameMode';
 import { isRatedAllowed } from '../timeControls';
 
-const ATTEMPT_TIMEOUT_MS = 30_000;
+const ATTEMPT_TIMEOUT_MS = 60_000;
 
 export function useMatchmaking({
   socketRef,
