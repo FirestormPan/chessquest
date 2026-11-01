@@ -49,7 +49,6 @@ export function createGameSocketHandlers({
   uciHistoryRef,
   playerColorRef,
   gameIdRef,
-  matchmakingAttemptRef,
   drawPendingRef,
   takebackPendingRef,
   selectedSquareRef,
@@ -57,10 +56,13 @@ export function createGameSocketHandlers({
   // read-only state (from the latest render)
   account,
 
+  // matchmaking callbacks (from useMatchmaking)
+  onGameFound,
+  onMatchmakingError,
+
   // setters
   setGameStatus,
   setGameMode,
-  setMatchmaking,
   setPhase,
   setSandboxFen,
   setGameId,
@@ -112,12 +114,10 @@ export function createGameSocketHandlers({
     clearPremoves();
   }
 
-  // --- non-event payload handlers ---
   function handleGameFound(payload) {
-    matchmakingAttemptRef.current = null;
     gameIdRef.current = payload.gameId;
+    onGameFound(payload);
     setGameMode(GAME_MODE.LICHESS);
-    setMatchmaking(false);
     setGameStatus('Opponent found, waiting for game details...');
   }
 
@@ -125,20 +125,16 @@ export function createGameSocketHandlers({
     if (payload.scope === 'chat') setChatError(payload.message);
     if (payload.scope === 'game.move') clearPremoves();
     if (payload.message === 'Draw request was rejected') {
-      drawPendingRef.current = false;
       setDrawPending(false);
     }
     if (payload.scope === 'matchmaking') {
-      matchmakingAttemptRef.current = null;
-      setMatchmaking(false);
-      setPhase(GAME_PHASE.IDLE);
+      onMatchmakingError(payload.message);
     }
     setGameStatus(payload.message);
   }
 
   function handleDrawResult(payload) {
     if (!payload.ok) {
-      drawPendingRef.current = false;
       setDrawPending(false);
       setGameStatus(payload.message ?? 'Draw request was rejected');
     }
@@ -146,7 +142,6 @@ export function createGameSocketHandlers({
 
   function handleTakebackResult(payload) {
     if (!payload.ok) {
-      takebackPendingRef.current = false;
       setTakebackPending(false);
       setGameStatus(payload.message ?? 'Takeback request was rejected');
     }
@@ -211,7 +206,7 @@ export function createGameSocketHandlers({
         ? GAME_PHASE.PLAYING
         : GAME_PHASE.ENDED,
     );
-    setMatchmaking(false);
+
     setGameStatus('Game in progress');
 
     setOpponentGone(false);
@@ -219,14 +214,10 @@ export function createGameSocketHandlers({
     setClaimPending(false);
 
     setDrawOffer(false);
-    drawPendingRef.current = false;
     setDrawPending(false);
 
     setChatMessages(Array.isArray(event.chat) ? event.chat : []);
     setChatError('');
-
-    matchmakingAttemptRef.current = null;
-    setMatchmaking(false);
 
     let nextFen;
     try {
@@ -313,18 +304,14 @@ export function createGameSocketHandlers({
       playerColorRef.current === 'w' ? event.btakeback : event.wtakeback;
 
     if (moveWasMade) {
-      takebackPendingRef.current = false;
       setTakebackPending(false);
       setTakebackOffer(false);
-      drawPendingRef.current = false;
       setDrawPending(false);
       setDrawOffer(false);
     } else {
       setDrawOffer(Boolean(opponentDrawOffer));
-      drawPendingRef.current = Boolean(ownDrawOffer);
       setDrawPending(Boolean(ownDrawOffer));
       setTakebackOffer(Boolean(opponentTakebackOffer));
-      takebackPendingRef.current = Boolean(ownTakebackOffer);
       setTakebackPending(Boolean(ownTakebackOffer));
     }
 

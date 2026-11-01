@@ -12,6 +12,8 @@ import { SKIN_FOLDERS } from './skins';
 import { classifyIntent, classifySelection } from './moveIntent';
 import { createGameSocketHandlers } from './gameSocketHandlers';
 import { usePremoves } from './hooks/usePremoves';
+import { useMatchmaking } from './hooks/useMatchmaking';
+import { useToggle } from './hooks/useToggle';
 
 const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const ranks = [8, 7, 6, 5, 4, 3, 2, 1];
@@ -43,14 +45,11 @@ function App() {
 
   const animationTimerRef = useRef(null);
 
-  const matchmakingAttemptRef = useRef(null);
-
   const prevDrawOfferRef = useRef(false);
   const prevDrawPendingRef = useRef(false);
 
-  const [takebackOffer, setTakebackOffer] = useState(false);    // opponent offered
-  const [takebackPending, setTakebackPending] = useState(false); // we offered
-  const takebackPendingRef = useRef(false);
+  const [takebackOffer, setTakebackOffer] = useState(false);
+  const [takebackPending, setTakebackPending] = useToggle(false);
 
   const [gameRated, setGameRated] = useState(false);
 
@@ -66,8 +65,7 @@ function App() {
 
   const [gameId, setGameId] = useState(null);
   const [gameMode, setGameMode] = useState(GAME_MODE.LOCAL);
-  const [matchmaking, setMatchmaking] = useState(false);
-  const [cancellingMatchmaking, setCancellingMatchmaking] = useState(false);
+
   const [gameStatus, setGameStatus] = useState('');
 
   const [arrows, setArrows] = useState([]);
@@ -108,8 +106,7 @@ function App() {
   const [promotionChoice, setPromotionChoice] = useState(null);
 
   const [drawOffer, setDrawOffer] = useState(false);
-  const [drawPending, setDrawPending] = useState(false);
-  const drawPendingRef = useRef(false);
+  const [drawPending, setDrawPending] = useToggle(false);
 
   const [opponentGone, setOpponentGone] = useState(false);
   const [claimWinInSeconds, setClaimWinInSeconds] = useState(null);
@@ -155,7 +152,24 @@ function App() {
   const canStepForward = effectivePly < totalPlies;
 
   const capabilities = useMemo(() => getEffectiveCapabilities(gameMode, phase), [gameMode, phase]);
-  
+
+  const {
+    cancelling: cancellingMatchmaking,
+    start: handleOnlinePlay,
+    cancel: handleCancel,
+    handleGameFound,
+    handleMatchmakingError,
+    reset: resetMatchmaking,
+  } = useMatchmaking({
+    socketRef,
+    gameIdRef,
+    selectedTimeControl,
+    onPhaseChange: setPhase,
+    onStatusChange: setGameStatus,
+    onSandboxClear: () => setSandboxFen(null),
+    onEndMessageClear: () => setGameEndMessage(null),
+  });
+
   const {
     premoveSquares,
     clearPremoves,
@@ -252,28 +266,28 @@ function App() {
       : selectedOpponentSkinFolder;
   }
 
-function stepBackward() {
-  if (!canStepBackward) return;
-  const next = effectivePly - 1;
-  setReviewPly(next === totalPlies ? null : next);
-  setSandboxFen(null);
-  clearSelection();
-  closePromotionChoice();
-}
-function stepForward() {
-  if (!canStepForward) return;
-  const next = effectivePly + 1;
-  setReviewPly(next === totalPlies ? null : next);
-  setSandboxFen(null);
-  clearSelection();
-  closePromotionChoice();
-}
-function handleSelectPly(ply) {
-  setReviewPly(ply === totalPlies ? null : ply);
-  setSandboxFen(null);
-  clearSelection();
-  closePromotionChoice();
-}
+  function stepBackward() {
+    if (!canStepBackward) return;
+    const next = effectivePly - 1;
+    setReviewPly(next === totalPlies ? null : next);
+    setSandboxFen(null);
+    clearSelection();
+    closePromotionChoice();
+  }
+  function stepForward() {
+    if (!canStepForward) return;
+    const next = effectivePly + 1;
+    setReviewPly(next === totalPlies ? null : next);
+    setSandboxFen(null);
+    clearSelection();
+    closePromotionChoice();
+  }
+  function handleSelectPly(ply) {
+    setReviewPly(ply === totalPlies ? null : ply);
+    setSandboxFen(null);
+    clearSelection();
+    closePromotionChoice();
+  }
 
   function selectSkinFolder(folder) {
     if (selectingOpponentSkin) {
@@ -395,7 +409,7 @@ function handleSelectPly(ply) {
     setReviewPly(null);
   }
 
-    function resetPosition(startFen) {
+  function resetPosition(startFen) {
     const initial = startFen ?? new Chess().fen();
 
     uciHistoryRef.current = [];
@@ -419,7 +433,6 @@ function handleSelectPly(ply) {
 
     gameStartFenRef.current = base;
 
-
     commitPosition(nextFen, {
       uciMoves,
       clearArrows: true,
@@ -428,35 +441,35 @@ function handleSelectPly(ply) {
   }
 
 
-function selectSquare(square) {
-  const model = {
-    fen: getInteractiveFen(),
-    playerColor: playerColorRef.current,
-    mode: gameMode,
-    phase,
-  };
-  const selection = classifySelection(model, square);
+  function selectSquare(square) {
+    const model = {
+      fen: getInteractiveFen(),
+      playerColor: playerColorRef.current,
+      mode: gameMode,
+      phase,
+    };
+    const selection = classifySelection(model, square);
 
-  if (selection.kind === 'select-own') {
-    const moves = getLegalMovesForPiece(model.fen, square);
-    if (!moves.length) { clearSelection(); return; }
-    selectedSquareRef.current = square;
-    setSelectedSquare(square);
-    setLegalMoves(moves.map((m) => m.to));
-    return;
+    if (selection.kind === 'select-own') {
+      const moves = getLegalMovesForPiece(model.fen, square);
+      if (!moves.length) { clearSelection(); return; }
+      selectedSquareRef.current = square;
+      setSelectedSquare(square);
+      setLegalMoves(moves.map((m) => m.to));
+      return;
+    }
+
+    if (selection.kind === 'select-premove') {
+      const moves = getAvailablePremoveMoves(square);
+      if (!moves.length) { clearSelection(); return; }
+      selectedSquareRef.current = square;
+      setSelectedSquare(square);
+      setLegalMoves(moves.map((m) => m.to));
+      return;
+    }
+
+    clearSelection();
   }
-
-  if (selection.kind === 'select-premove') {
-    const moves = getAvailablePremoveMoves(square);
-    if (!moves.length) { clearSelection(); return; }
-    selectedSquareRef.current = square;
-    setSelectedSquare(square);
-    setLegalMoves(moves.map((m) => m.to));
-    return;
-  }
-
-  clearSelection();
-}
 
 
   function handleResign() {
@@ -517,9 +530,7 @@ function selectSquare(square) {
       }),
     );
 
-    // Instantly update the UI for the user
     if (isOffering || isWithdrawing) {
-      drawPendingRef.current = isOffering;
       setDrawPending(isOffering);
     } else if (isAccepting) {
       setDrawOffer(false);
@@ -543,7 +554,6 @@ function selectSquare(square) {
     );
 
     if (action === 'offer') {
-      takebackPendingRef.current = true;
       setTakebackPending(true);
       setGameStatus('Takeback offered');
     } else if (action === 'accept') {
@@ -803,14 +813,15 @@ function selectSquare(square) {
     uciHistoryRef,
     playerColorRef,
     gameIdRef,
-    matchmakingAttemptRef,
-    drawPendingRef,
-    takebackPendingRef,
+    onGameFound: handleGameFound,
+    onMatchmakingError: handleMatchmakingError,
+
+    
+
     selectedSquareRef,
     account,
     setGameStatus,
     setGameMode,
-    setMatchmaking,
     setPhase,
     setSandboxFen,
     setGameId,
@@ -959,66 +970,12 @@ function selectSquare(square) {
   }, [drawOffer, drawPending, gameId]);
 
 
-  async function handleOnlinePlay() {
-    if (socketRef.current?.readyState !== WebSocket.OPEN) {
-      setGameStatus('Game server is not connected');
-      return;
-    }
-    if (matchmaking || matchmakingAttemptRef.current) {
-      setGameStatus('Already searching for an opponent');
-      return;
-    }
-    setCancellingMatchmaking(false);
+  
 
-    const { time, increment, rated } = selectedTimeControl;
-    if (rated && !isRatedAllowed(time)) {
-      setGameStatus('Rated games require Rapid or slower.');
-      return;
-    }
-
-    const attemptId = crypto.randomUUID();
-    const abortController = new AbortController();
-
-
-    const placeholder = { id: attemptId, promise: null, abortController };
-    matchmakingAttemptRef.current = placeholder;
-
-    socketRef.current.send(JSON.stringify({ type: 'matchmaking.start', attemptId }));
-    setMatchmaking(true);
-    setPhase(GAME_PHASE.SEARCHING);
-    setSandboxFen(null);
-    setGameStatus('Searching for an opponent...');
-    setGameEndMessage(null);
-
-    const startPromise = fetch('/api/game/start', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ time, increment, rated, attemptId }),
-      signal: abortController.signal,
-    }).then(async (response) => ({ response, data: await response.json() }));
-
-    placeholder.promise = startPromise;
-
-    try {
-      const { response, data } = await startPromise;
-      if (!response.ok) throw new Error(data.error ?? 'Unable to start game search');
-    } catch (error) {
-      socketRef.current?.send(JSON.stringify({ type: 'matchmaking.cancel', attemptId }));
-      if (matchmakingAttemptRef.current?.id === attemptId) {
-        matchmakingAttemptRef.current = null;
-        setMatchmaking(false);
-        setPhase(GAME_PHASE.IDLE); 
-        if (error.name !== 'AbortError') setGameStatus(error.message);
-      }
-    }
-  }
-
-    function resetForNewGame() {
+  function resetForNewGame() {
     botSearchControllerRef.current?.abort();
-    matchmakingAttemptRef.current = null;
-    setMatchmaking(false);
-    setCancellingMatchmaking(false);
+
+    resetMatchmaking();
 
     clearPremoves();
     resetPosition();
@@ -1031,7 +988,6 @@ function selectSquare(square) {
     resetBot();
     setConfirmResign(false);
 
-    drawPendingRef.current = false;
     localStorage.removeItem('chessquest:active-game');
 
     setGameId(null);
@@ -1058,7 +1014,7 @@ function selectSquare(square) {
     setClaimWinInSeconds(null);
     setClaimPending(false);
 
-    takebackPendingRef.current = false;
+
     setTakebackPending(false);
     setTakebackOffer(false);
 
@@ -1066,85 +1022,6 @@ function selectSquare(square) {
     setSandboxFen(null);
   }
 
-  async function handleCancel() {
-    const attempt = matchmakingAttemptRef.current;
-    if (!attempt) return;
-    const attemptId = attempt.id;
-
-    socketRef.current?.send(
-      JSON.stringify({ type: 'matchmaking.cancel', attemptId })
-    );
-    setCancellingMatchmaking(true);
-
-    try {
-      if (attempt.promise) {
-        try {
-          await attempt.promise;
-        } catch {
-          // The start handler reports its own error.
-        }
-      }
-
-      // The attempt may have changed while awaiting the start request.
-      if (matchmakingAttemptRef.current?.id !== attemptId) {
-        return;
-      }
-
-      // A game was found while cancellation was pending.
-      if (gameIdRef.current) {
-        setMatchmaking(false);
-        setGameStatus('Game found');
-        matchmakingAttemptRef.current = null;
-        return;
-      }
-
-      const response = await fetch('/api/game/cancel', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ attemptId }),
-      });
-
-      const data = await response.json().catch(() => ({}));
-
-      if (response.status === 404) {
-        if (gameIdRef.current) {
-          setGameStatus('Game found');
-        } else {
-          setGameStatus('Game search is no longer active');
-        }
-
-        if (matchmakingAttemptRef.current?.id === attemptId) {
-          matchmakingAttemptRef.current = null;
-        }
-
-        setMatchmaking(false);
-        setPhase(GAME_PHASE.IDLE);
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error(data.error ?? 'Unable to cancel game search');
-      }
-
-      if (matchmakingAttemptRef.current?.id === attemptId) {
-        matchmakingAttemptRef.current = null;
-      }
-
-      setMatchmaking(false);
-      setPhase(GAME_PHASE.IDLE);
-      setGameStatus('Game search cancelled');
-    } catch (error) {
-      if (matchmakingAttemptRef.current?.id === attemptId) {
-        matchmakingAttemptRef.current = null;
-      }
-      setPhase(GAME_PHASE.IDLE);
-      setMatchmaking(false);
-      setGameStatus(error.message);
-    } finally {
-      setCancellingMatchmaking(false);
-    }
-  }
 
   function handleLogin() {
     window.location.assign(
@@ -1160,6 +1037,12 @@ function selectSquare(square) {
       });
 
       clearPremoves();
+      resetMatchmaking();
+
+      setDrawPending(false);
+      setDrawOffer(false);
+      setTakebackPending(false);
+      setTakebackOffer(false);
 
       gameIdRef.current = null;
       gameStartFenRef.current = null;
@@ -1183,7 +1066,7 @@ function selectSquare(square) {
     }
   }
 
-    function handlePlayBot() {
+  function handlePlayBot() {
     const humanColor =
       botGame.colorMode === 'random'
         ? (Math.random() < 0.5 ? 'w' : 'b')
@@ -1197,8 +1080,7 @@ function selectSquare(square) {
 
     playerColorRef.current = humanColor;
     gameIdRef.current = null;
-    drawPendingRef.current = false;
-
+    
     setGameId(null);
     setGameMode(GAME_MODE.BOT);
     setPhase(GAME_PHASE.PLAYING);
@@ -1682,11 +1564,11 @@ function selectSquare(square) {
         setRightRailView={setRightRailView}
         gameMode={gameMode}
         botGame={botGame}
-        matchmaking={matchmaking}
         resetForNewGame={resetForNewGame}
         gameStatus={gameStatus}
         isCollapsed={isCollapsed}
         setIsCollapsed={setIsCollapsed}
+        phase={phase}
       />
 
       <section className="board-panel" aria-label="Chessboard sandbox">
