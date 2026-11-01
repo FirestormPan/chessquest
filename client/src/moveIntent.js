@@ -1,4 +1,3 @@
-// moveIntent.js
 import { Chess } from 'chess.js';
 import {
   isPawnPromotionMove,
@@ -20,9 +19,7 @@ function classifyIntent(model, intent) {
   const game = new Chess(fen);
   const piece = game.get(from);
 
-  const isSandboxLike =
-    (mode === GAME_MODE.LOCAL && phase === GAME_PHASE.SANDBOX) ||
-    phase === GAME_PHASE.ENDED;
+  const isSandboxLike =  phase === GAME_PHASE.SANDBOX || phase === GAME_PHASE.ENDED;
 
   if (!piece) {
     return { kind: 'no-piece' };
@@ -95,10 +92,8 @@ function classifySelection(model, square) {
 
   if (!piece) return { kind: 'no-piece' };
 
-  const isSandboxLike =
-    (mode === GAME_MODE.LOCAL && phase === GAME_PHASE.SANDBOX) ||
-    phase === GAME_PHASE.ENDED;
-
+  const isSandboxLike =  phase === GAME_PHASE.SANDBOX || phase === GAME_PHASE.ENDED;
+  
   const color = isSandboxLike
     ? game.turn()
     : caps.assignedColor
