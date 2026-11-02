@@ -41,7 +41,7 @@ export default function IntroPanel({
                 Connected as <strong>{account.username}</strong>
               </span>
               <button
-                className="action-button secondary"
+                className="wooden-button danger"
                 type="button"
                 onClick={handleLogout}
               >
@@ -50,7 +50,7 @@ export default function IntroPanel({
             </>
           ) : (
             <button
-              className="action-button"
+              className="wooden-button"
               type="button"
               onClick={handleLogin}
             >
@@ -61,7 +61,7 @@ export default function IntroPanel({
 
         <div className="account-panel" aria-label="Right rail view">
           <button
-            className={`action-button secondary ${
+            className={`wooden-button secondary ${
               rightRailView === 'select-skin' ? 'active' : ''
             }`}
             type="button"
@@ -71,7 +71,7 @@ export default function IntroPanel({
           </button>
 
           <button
-            className={`action-button secondary ${
+            className={`wooden-button secondary ${
               gameMode === GAME_MODE.LICHESS ||
               (rightRailView === 'game' && gameMode !== GAME_MODE.BOT)
                 ? 'active'
@@ -90,7 +90,7 @@ export default function IntroPanel({
           </button>
 
           <button
-            className={`action-button secondary ${
+            className={`wooden-button secondary ${
               gameMode === GAME_MODE.BOT || rightRailView === 'bot'
                 ? 'active'
                 : ''
@@ -105,7 +105,7 @@ export default function IntroPanel({
           </button>
 
           <button
-            className={`action-button secondary ${
+            className={`wooden-button secondary ${
               rightRailView === 'info' ? 'active' : ''
             }`}
             type="button"

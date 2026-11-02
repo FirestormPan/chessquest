@@ -55,7 +55,7 @@ export default function GameActions({
               onClick={onBotTakeback}
               disabled={!canBotTakeback}
             >
-              Takeback
+              ⎌ takeback
             </button>
 
             <button
@@ -63,7 +63,7 @@ export default function GameActions({
               type="button"
               onClick={onResign}
             >
-              {confirmResign ? 'Sure?' : 'Resign'}
+              {confirmResign ? 'Sure?' : '🏳resign'}
             </button>
           </>
         ) : null}
