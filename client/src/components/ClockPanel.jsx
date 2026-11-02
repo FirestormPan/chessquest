@@ -1,4 +1,4 @@
-import CapturedPieces from './CapturedPieces';
+import CapturedPieces, { materialValue } from './CapturedPieces';
 
 function formatClock(milliseconds) {
   const seconds = Math.max(0, milliseconds) / 1000;
@@ -18,6 +18,8 @@ export default function ClockPanel({
   getSkinFolderForColor, //commented out section bellow (dont delete)
   playerColor,
 }) {
+
+  const whiteAdv =  materialValue(capturedPieces.b) - materialValue(capturedPieces.w);
   return (
     <div className="clock-panel" aria-label="Time remaining">
       <div
@@ -31,11 +33,12 @@ export default function ClockPanel({
 
         <strong>{formatClock(whiteTime)}</strong>
 
-        <CapturedPieces
-          pieces={capturedPieces.b}
-          capturingColor="b"
-          skinFolder={getSkinFolderForColor('b')}
-        />
+       <CapturedPieces
+        pieces={capturedPieces.b}
+        capturingColor="b"
+        skinFolder={getSkinFolderForColor('b')}
+        advantage={whiteAdv}
+      />
       </div>
 
       <div
@@ -53,6 +56,7 @@ export default function ClockPanel({
           pieces={capturedPieces.w}
           capturingColor="w"
           skinFolder={getSkinFolderForColor('w')}
+          advantage={-whiteAdv}
         />
       </div>
     </div>

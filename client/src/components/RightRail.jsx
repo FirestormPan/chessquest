@@ -6,7 +6,7 @@ import ChatBody from './ChatBody';
 import GameActions from './GameActions';
 import { BOT_STRENGTHS } from '../botEngine';
 import PieceVisual from './PieceVisual';
-import CapturedPieces from './CapturedPieces';
+import CapturedPieces, { materialValue } from './CapturedPieces';
 import { useState } from 'react';
 
 export default function RightRail({
@@ -298,24 +298,29 @@ export default function RightRail({
               <p>No bot game in progress.</p>
           )}
         </div>
-        {(humanCaptured.length > 0 || botCaptured.length > 0) && (
-          <div className="bot-captures" aria-label="Captured pieces">
-            <CapturedPieces
-              pieces={humanCaptured}
-              capturingColor={playerColor}
-              skinFolder={getSkinFolderForColor(playerColor)}
-              label="You"
-            />
-            <CapturedPieces
-              pieces={botCaptured}
-              capturingColor={playerColor === 'w' ? 'b' : 'w'}
-              skinFolder={getSkinFolderForColor(
-                playerColor === 'w' ? 'b' : 'w',
-              )}
-              label="Bot"
-            />
-          </div>
-        )}
+        {(humanCaptured.length > 0 || botCaptured.length > 0) && (() => {
+          const yourAdv =
+            materialValue(botCaptured) - materialValue(humanCaptured);
+
+          return (
+            <div className="bot-captures" aria-label="Captured pieces">
+              <CapturedPieces
+                pieces={botCaptured}
+                capturingColor={botColor}
+                skinFolder={getSkinFolderForColor(botColor)}
+                label="You"
+                advantage={yourAdv}
+              />
+              <CapturedPieces
+                pieces={humanCaptured}
+                capturingColor={humanColor}
+                skinFolder={getSkinFolderForColor(humanColor)}
+                label="Bot"
+                advantage={-yourAdv}
+              />
+            </div>
+          );
+        })()}
 
         <GameActions
           isBotGame
