@@ -1628,11 +1628,6 @@ function App() {
           onChatSubmit={handleChatSubmit}
           chatMessagesRef={chatMessagesRef}
           uciHistory={uciHistory}
-          onToggleHistory={() =>
-            setRightRailView((current) =>
-              current === 'history' ? 'game' : 'history',
-            )
-          }
           onStepBackward={stepBackward}
           onStepForward={stepForward}
           onReturnLive={() => {

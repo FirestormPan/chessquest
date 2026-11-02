@@ -248,6 +248,8 @@ h1 {
   cursor:default;
 }
 
+.wooden-button:disabled { cursor: not-allowed; opacity: 0.55; }
+
 .wooden-button.danger {
   background: linear-gradient(180deg, #3a1a16 0%, #24100c 100%);
   border-color: #6e2a24;
@@ -401,7 +403,7 @@ h1 {
 }
 
 /* Tighten the toggle so all four fit in a narrow rail */
-.toolbar-actions .action-button.secondary {
+.toolbar-actions .wooden-button {
   font-size: 0.72rem;
   padding: 0.4rem 0.55rem;
 }

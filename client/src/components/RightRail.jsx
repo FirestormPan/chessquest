@@ -70,7 +70,6 @@ export default function RightRail({
   onChatSubmit,
   chatMessagesRef,
   uciHistory,
-  onToggleHistory,
   onStepBackward,
   onStepForward,
   onReturnLive,
@@ -101,6 +100,8 @@ export default function RightRail({
   const humanCaptured = capturedPieces[humanColor];
   const botCaptured = capturedPieces[botColor];
   const [estimatedWait] = useState(() => Math.floor(20 + Math.random() * 10));
+  const [gameTab, setGameTab] = useState('chat'); // 'chat' | 'history'
+
   if(view === 'info') {
     return (
       <div className="game-info" aria-label="Game information">
@@ -417,21 +418,21 @@ export default function RightRail({
         <div className="chat-header">
           <div>
             <span className="chat-kicker">Lichess</span>
-            <h2>{view === 'history' ? 'Move history' : 'Game chat'}</h2>
+            <h2>{gameTab === 'history' ? 'Move history' : 'Game chat'}</h2>
           </div>
           <div className="toolbar-actions">
             <button
-              className="action-button secondary"
+              className="wooden-button"
               type="button"
-              onClick={onToggleHistory}
-              aria-pressed={view === 'history'}
+              onClick={() => setGameTab((t) => (t === 'history' ? 'chat' : 'history'))}
+              aria-pressed={gameTab === 'history'}
             >
-              {view === 'history' ? 'Chat' : 'Move History'}
+              {gameTab === 'history' ? 'Chat' : 'Move History'}
             </button>
           </div>
         </div>
 
-        {view === 'history' ? (
+        {gameTab === 'history' ? (
           <MoveHistory
             moveHistory={moveHistory}
             reviewPly={reviewPly}

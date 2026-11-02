@@ -37,7 +37,7 @@ export default function MoveHistory({
           </button>
 
           <button
-            className={`action-button secondary history-live-button ${
+            className={`wooden-button history-live-button ${
               isReviewing ? 'is-reviewing' : ''
             }`}
             type="button"
