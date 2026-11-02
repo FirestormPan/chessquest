@@ -316,37 +316,17 @@ export default function RightRail({
             />
           </div>
         )}
-        <div className="game-actions" aria-label="Bot game actions">
-          {botStatus === 'ended' ? (
-            <button
-              className="action-button"
-              type="button"
-              onClick={onPlayAgain}
-            >
-              Play Again
-            </button>
-          ) : botStatus === 'playing' ? (
-            <>
-              <button
-                className="action-button"
-                type="button"
-                onClick={onBotTakeback}
-                disabled={!canBotTakeback}
-              >
-                Takeback
-              </button>
 
-              <button
-                className="action-button danger"
-                type="button"
-                onClick={onResign}
-              >
-                {confirmResign ? 'Sure?' : 'Resign'}
-              </button>
-            </>
-          ) : null}
-        </div>
-
+        <GameActions
+          isBotGame
+          botStatus={botStatus}
+          onPlayAgain={onPlayAgain}
+          onBotTakeback={onBotTakeback}
+          canBotTakeback={canBotTakeback}
+          onResign={onResign}
+          confirmResign={confirmResign}
+        />
+        
         <div className="chat-panel" aria-label="Move history">
           <div className="chat-header">
             <div>

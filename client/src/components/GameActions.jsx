@@ -1,4 +1,4 @@
-import { GAME_PHASE } from '../gameMode';
+import { GAME_MODE, GAME_PHASE } from '../gameMode';
 
 export default function GameActions({
   socketReady,
@@ -25,10 +25,51 @@ export default function GameActions({
   takebackPending,
   gameRated,
   onTakeback,
+
+  isBotGame,
+  botStatus,
+  onPlayAgain,
+  onBotTakeback,
+  canBotTakeback,
 }) {
   const showClaimVictory = canClaimVictory && opponentGone && gameStatus === 'started';
   
   const showTakeback = !gameRated;
+
+  if (isBotGame) {
+    return (
+      <div className="game-actions" aria-label="Bot game actions">
+        {botStatus === 'ended' ? (
+          <button
+            className="action-button"
+            type="button"
+            onClick={onPlayAgain}
+          >
+            Play Again
+          </button>
+        ) : botStatus === 'playing' ? (
+          <>
+            <button
+              className="action-button game-action"
+              type="button"
+              onClick={onBotTakeback}
+              disabled={!canBotTakeback}
+            >
+              Takeback
+            </button>
+
+            <button
+              className="action-button danger"
+              type="button"
+              onClick={onResign}
+            >
+              {confirmResign ? 'Sure?' : 'Resign'}
+            </button>
+          </>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="game-actions" aria-label="Game actions">

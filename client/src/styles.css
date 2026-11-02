@@ -177,6 +177,8 @@ h1 {
   border-color: var(--brass-bright);
 }
 
+.action-button:disabled { cursor: not-allowed; opacity: 0.55; }
+
 .action-button.secondary {
   background: linear-gradient(180deg, #2c1f15 0%, #1a120a 100%);
   border-color: #5a4630;
@@ -195,8 +197,6 @@ h1 {
   cursor:default;
 }
 
-
-
 .action-button.danger {
   background: linear-gradient(180deg, #3a1a16 0%, #24100c 100%);
   border-color: #6e2a24;
@@ -209,8 +209,6 @@ h1 {
   border-color: var(--crimson-bright);
   color: #f7e6d8;
 }
-
-.action-button:disabled { cursor: not-allowed; opacity: 0.55; }
 
 /* ---------- Game status ---------- */
 
