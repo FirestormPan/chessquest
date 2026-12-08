@@ -8,6 +8,12 @@ import { attachWebSocketServer } from './websocket.js';
 const port = Number(process.env.PORT ?? 3000);
 const server = http.createServer(app);
 
+// Timeout / connection hardening 
+server.headersTimeout = 10_000;       // 10s to receive full headers
+server.requestTimeout = 30_000;       // 30s max per request
+server.keepAliveTimeout = 5_000;      // 5s keep-alive idle
+server.maxConnections = 1000;         // per-process connection cap
+
 attachWebSocketServer(server, getAccessToken, getSessionKey);
 
 server.listen(port, () => {
